@@ -118,7 +118,7 @@ dashboard.app: выбор региона/культуры/года, What-If
 
 ## 5. Следующие шаги миграции
 
-1. Убрать дублирование блока скачивания отчётов (сайдбар и низ страницы) в один компонент.
+1. ~~Убрать дублирование блока скачивания отчётов~~ — сделано: Excel/Markdown генерируются один раз за rerun, обе точки (сайдбар и низ страницы) рисует `components.render_report_downloads`.
 2. Вынести производные метрики (`current_psi`, `shock_factor`, `df_vuln`) из `app.py` в `dashboard/context.py` с явным `DashboardContext`.
 3. Разделить `config/settings.py` на чистые константы и загрузку `.env`; убрать `mkdir` и логирование на import-time.
 4. Ввести `modules/data_repository.py` с реестром parquet-файлов и проверкой обязательных колонок.

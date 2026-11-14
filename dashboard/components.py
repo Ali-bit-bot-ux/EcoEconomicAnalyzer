@@ -2,6 +2,46 @@
 
 import streamlit as st
 
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def render_report_downloads(*, lang, xlsx_bytes, xlsx_error, md_text, xlsx_name, md_name, key_prefix, columns=False):
+    """Excel + Markdown download buttons; reports are generated once by the caller."""
+    xlsx_help = (
+        "Excel-есеп: Түйіндеме, Үздік-10 шаруашылық, Экономика" if lang == "kk"
+        else "Excel-отчёт: Резюме, Топ-10 хозяйств, Экономика"
+    )
+    md_help = (
+        "Әкімдік пен АШМ үшін толық талдамалық анықтама" if lang == "kk"
+        else "Полная аналитическая записка для руководства акимата и МСХ"
+    )
+    col_xlsx, col_md = st.columns(2) if columns else (st.container(), st.container())
+
+    with col_xlsx:
+        if xlsx_bytes is not None:
+            st.download_button(
+                label="📊 Есепті жүктеу (.xlsx)" if lang == "kk" else "📊 Скачать отчёт (.xlsx)",
+                data=xlsx_bytes,
+                file_name=xlsx_name,
+                mime=XLSX_MIME,
+                width="stretch",
+                key=f"{key_prefix}_btn_xlsx",
+                help=xlsx_help,
+            )
+        else:
+            st.warning(f"Excel қолжетімсіз: {xlsx_error}" if lang == "kk" else f"Excel недоступен: {xlsx_error}")
+
+    with col_md:
+        st.download_button(
+            label="📥 Экспресс-аудит (.md)" if lang == "kk" else "📥 Экспресс-аудит региона (.md)",
+            data=md_text.encode("utf-8"),
+            file_name=md_name,
+            mime="text/markdown",
+            width="stretch",
+            key=f"{key_prefix}_btn_md",
+            help=md_help,
+        )
+
 
 def render_ai_summary(psi_val, smai_val, high_risk_count, moderate_risk_count, lang="kk"):
     total_risk = high_risk_count + moderate_risk_count

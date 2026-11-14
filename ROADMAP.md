@@ -220,7 +220,9 @@
 - [x] **10.4 Документация:** `ARCHITECTURE.md`; README синхронизирован со структурой.
 - [x] **10.5 HydroRisk и Vulnerability:** вынесены в `dashboard/tabs/`; убраны «27 дней», synthetic Pearson p-values и synthetic heatmap fallback. `app.py` — ~1719 строк.
 - [x] **10.5b PhenoMap и SiloGrid:** вынесены в `dashboard/tabs/`; чтение parquet убрано из вкладки, `locals()`-проверки удалены, router переехал в модуль вкладки, AgroAdvisor без fallback-путей. `app.py` — ~1100 строк.
-- [ ] **10.6 DashboardContext + data_repository:** единый контекст и проверка схем parquet.
+- [/] **10.6 DashboardContext + data_repository:** единый контекст и проверка схем parquet.
+  - [x] Отчёты генерируются один раз за rerun; `render_report_downloads` обслуживает сайдбар и низ страницы. Браузер: 4 кнопки отдают одинаковые xlsx (3 листа) и md.
+  - [ ] `DashboardContext` для производных метрик; `data_repository` со схемами.
 - [ ] **10.7 Разделение config:** чистые константы без import-time `mkdir`/logging; изоляция `.env`.
 - [ ] **10.8 Тестовая гигиена:** soak/UI-тесты за флагами, CI-конфиг, тесты без записи в tracked data.
 

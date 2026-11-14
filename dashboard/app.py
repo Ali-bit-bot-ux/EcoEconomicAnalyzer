@@ -33,7 +33,7 @@ from config.settings import (
 from dashboard.space_segment_tab import render_space_segment_tab
 from dashboard.agroadvisor_tab import render_agroadvisor_tab
 from dashboard.data_access import load_data, get_demo_data, region_frame
-from dashboard.components import render_ai_summary
+from dashboard.components import render_ai_summary, render_report_downloads
 from dashboard.tabs.contagion import render_contagion_tab
 from dashboard.tabs.backtest import render_backtest_tab
 from dashboard.tabs.phenomap import render_phenomap_tab
@@ -850,36 +850,8 @@ if shock_ili_smai < 0:
         • **Давление на биржевую цену (лаг 90 дней):** `+${price_impact_usd}/т` к котировкам  
         """, icon="⚠️")
 
-with st.sidebar:
-    st.markdown("### 📥 Есептерді жүктеу" if lang == "kk" else "### 📥 Выгрузка отчёта")
-    try:
-        sb_xlsx = generate_excel_report(
-            year=selected_year,
-            region=selected_region,
-            psi_val=current_psi,
-            smai_val=smai_current,
-            wheat_price_val=wheat_price,
-            grain_prod_val=grain_prod,
-            risk_lvl=risk_level,
-            df_vuln_arg=df_vuln,
-            df_econ_arg=df_econ,
-            lang=lang,
-            crop=crop_name,
-            crop_kc=crop_kc,
-        )
-        st.download_button(
-            label="📊 Есепті жүктеу (.xlsx)" if lang == "kk" else "📊 Скачать отчёт (.xlsx)",
-            data=sb_xlsx,
-            file_name=f"AgriCascade_{selected_year}_{selected_region[:3]}_Report.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            use_container_width=True,
-            key="sidebar_btn_xlsx",
-            help="Excel-есеп: Түйіндеме, Үздік-10 шаруашылық, Экономика" if lang == "kk" else "Excel-отчёт: Резюме, Топ-10 хозяйств, Экономика",
-        )
-    except Exception:
-        pass
-
-    sb_md = generate_markdown_report(
+try:
+    report_xlsx = generate_excel_report(
         year=selected_year,
         region=selected_region,
         psi_val=current_psi,
@@ -887,26 +859,47 @@ with st.sidebar:
         wheat_price_val=wheat_price,
         grain_prod_val=grain_prod,
         risk_lvl=risk_level,
-        high_risk=high_risk_count,
-        moderate_risk=moderate_risk_count,
+        df_vuln_arg=df_vuln,
+        df_econ_arg=df_econ,
         lang=lang,
         crop=crop_name,
         crop_kc=crop_kc,
-        region_key=selected_region_key,
-        crop_key=selected_crop_key,
-        shock_factor=shock_factor if shock_ili_smai < 0 else 0.0,
     )
-    st.download_button(
-        label="📥 Экспресс-аудит (.md)" if lang == "kk" else "📥 Экспресс-аудит региона (.md)",
-        data=sb_md.encode("utf-8"),
-        file_name=f"AgriCascade_{selected_year}_{selected_region_key}_Executive_Audit.md",
-        mime="text/markdown",
-        use_container_width=True,
-        key="sidebar_btn_md",
-        help="Әкімдік пен АШМ үшін толық талдамалық анықтама" if lang == "kk" else "Полная аналитическая записка для руководства акимата и МСХ",
-    )
+    report_xlsx_error = None
+except Exception as e:
+    report_xlsx, report_xlsx_error = None, e
+
+report_md = generate_markdown_report(
+    year=selected_year,
+    region=selected_region,
+    psi_val=current_psi,
+    smai_val=smai_current,
+    wheat_price_val=wheat_price,
+    grain_prod_val=grain_prod,
+    risk_lvl=risk_level,
+    high_risk=high_risk_count,
+    moderate_risk=moderate_risk_count,
+    lang=lang,
+    crop=crop_name,
+    crop_kc=crop_kc,
+    region_key=selected_region_key,
+    crop_key=selected_crop_key,
+    shock_factor=shock_factor if shock_ili_smai < 0 else 0.0,
+)
+report_kwargs = dict(
+    lang=lang,
+    xlsx_bytes=report_xlsx,
+    xlsx_error=report_xlsx_error,
+    md_text=report_md,
+    xlsx_name=f"AgriCascade_{selected_year}_{selected_region[:3]}_Report.xlsx",
+    md_name=f"AgriCascade_{selected_year}_{selected_region_key}_Executive_Audit.md",
+)
+
+with st.sidebar:
+    st.markdown("### 📥 Есептерді жүктеу" if lang == "kk" else "### 📥 Выгрузка отчёта")
+    render_report_downloads(key_prefix="sidebar", **report_kwargs)
     with st.expander("👁️ " + ("Анықтаманы оқу" if lang == "kk" else "Просмотреть записку"), expanded=False):
-        st.markdown(sb_md)
+        st.markdown(report_md)
 
 st.divider()
 
@@ -1006,66 +999,7 @@ st.markdown(
     "Скачайте аналитические материалы для агрохолдинга или Министерства сельского хозяйства."
 )
 
-col_rep1, col_rep2 = st.columns(2)
-
-with col_rep1:
-    try:
-        xlsx_bytes = generate_excel_report(
-            year=selected_year,
-            region=selected_region,
-            psi_val=current_psi,
-            smai_val=smai_current,
-            wheat_price_val=wheat_price,
-            grain_prod_val=grain_prod,
-            risk_lvl=risk_level,
-            df_vuln_arg=df_vuln,
-            df_econ_arg=df_econ,
-            lang=lang,
-            crop=crop_name,
-            crop_kc=crop_kc,
-        )
-        fname_xlsx = f"AgriCascade_{selected_year}_{selected_region[:3]}_Report.xlsx"
-        st.download_button(
-            label="📊 Аналитиканы жүктеу (.xlsx)" if lang == "kk" else "📊 Скачать аналитику (.xlsx)",
-            data=xlsx_bytes,
-            file_name=fname_xlsx,
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            use_container_width=True,
-            key="footer_btn_xlsx",
-            help="Excel-есеп: 3 парақ — Түйіндеме, Үздік-10 шаруашылық, Экономика" if lang == "kk" else "Excel-отчёт: 3 листа — Резюме, Топ-10 хозяйств, Экономика",
-        )
-    except Exception as e:
-        st.warning(f"Excel қолжетімсіз: {e}" if lang == "kk" else f"Excel недоступен: {e}")
-
-with col_rep2:
-    md_text = generate_markdown_report(
-        year=selected_year,
-        region=selected_region,
-        psi_val=current_psi,
-        smai_val=smai_current,
-        wheat_price_val=wheat_price,
-        grain_prod_val=grain_prod,
-        risk_lvl=risk_level,
-        high_risk=high_risk_count,
-        moderate_risk=moderate_risk_count,
-        lang=lang,
-        crop=crop_name,
-        crop_kc=crop_kc,
-        region_key=selected_region_key,
-        crop_key=selected_crop_key,
-        shock_factor=shock_factor if shock_ili_smai < 0 else 0.0,
-    )
-    fname_md = f"AgriCascade_{selected_year}_{selected_region_key}_Executive_Audit.md"
-    st.download_button(
-        label="📥 Экспресс-аудит (.md)" if lang == "kk" else "📥 Экспресс-аудит региона (.md)",
-        data=md_text.encode("utf-8"),
-        file_name=fname_md,
-        mime="text/markdown",
-        use_container_width=True,
-        key="footer_btn_md",
-        help="Әкімдік пен АШМ үшін толық талдамалық анықтама" if lang == "kk" else "Полная аналитическая записка для руководства акимата и МСХ",
-    )
-
+render_report_downloads(key_prefix="footer", columns=True, **report_kwargs)
 
 
 # ══════════════════════════════════════════════
