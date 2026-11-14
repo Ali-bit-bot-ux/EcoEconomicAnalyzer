@@ -21,8 +21,6 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).parent.parent))
 
 import datetime
-import numpy as np
-import pandas as pd
 import streamlit as st
 
 from config.settings import (
@@ -32,7 +30,8 @@ from config.settings import (
 )
 from dashboard.space_segment_tab import render_space_segment_tab
 from dashboard.agroadvisor_tab import render_agroadvisor_tab
-from dashboard.data_access import load_data, get_demo_data, region_frame
+from dashboard.data_access import load_data, get_demo_data
+from dashboard.context import build_dashboard_data, compute_metrics
 from dashboard.components import render_ai_summary, render_report_downloads
 from dashboard.tabs.contagion import render_contagion_tab
 from dashboard.tabs.backtest import render_backtest_tab
@@ -584,64 +583,26 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
-# Деректерді жүктейміз
-raw_data = load_data()
+# Деректерді жүктейміз (dashboard/context.py)
 demo = get_demo_data()
-
-def _region_frame(frame):
-    """Return one region's rows without mutating the cached source frame."""
-    return region_frame(frame, selected_region_key)
-
-reg_psi = _region_frame(raw_data.get("phenoshift_regions"))
-reg_norm = _region_frame(raw_data.get("phenological_norm_regions"))
-reg_ndvi_cur = _region_frame(raw_data.get("ndvi_current"))
-reg_ndvi_baseline = _region_frame(raw_data.get("ndvi_baseline_regions"))
-reg_hydro = _region_frame(raw_data.get("hydroborder_regions"))
-hydro_regions_all = raw_data.get("hydroborder_regions")
-
-regional_data_available = reg_psi is not None and reg_norm is not None and reg_ndvi_cur is not None
-df_psi = reg_psi if regional_data_available else (raw_data.get("phenoshift") if raw_data.get("phenoshift") is not None else demo["psi_series"])
-df_norm = reg_norm if regional_data_available else (raw_data.get("phenological_norm") if raw_data.get("phenological_norm") is not None else demo["norm"])
-df_ndvi_cur = reg_ndvi_cur if regional_data_available else (raw_data.get("ndvi_current") if raw_data.get("ndvi_current") is not None else pd.DataFrame(demo["ndvi_current"]))
-df_ndvi_baseline = reg_ndvi_baseline
-df_econ = raw_data.get("economics") if raw_data.get("economics") is not None else demo["economics"]
-df_hydro = reg_hydro if reg_hydro is not None else raw_data.get("hydroborder")
-df_silos = raw_data.get("silos")
-df_backtest = raw_data.get("backtest_2021")
-backtest_summary = raw_data.get("backtest_2021_summary")
-df_vuln = raw_data.get("vuln_map_regions") if raw_data.get("vuln_map_regions") is not None else raw_data.get("vuln_map")
-if df_vuln is not None:
-    df_vuln = df_vuln.copy()
-    if lang == "kk" and "name_kk" in df_vuln.columns:
-        df_vuln["name"] = df_vuln["name_kk"]
-    if "region_id" in df_vuln.columns:
-        regional_vuln = df_vuln[df_vuln["region_id"] == selected_region_key]
-        if not regional_vuln.empty:
-            df_vuln = regional_vuln
-
-causality_data = raw_data.get("causality")
-using_demo = not regional_data_available and raw_data.get("phenoshift") is None
-
-if not regional_data_available and df_psi is not None and "year" in df_psi.columns and selected_year not in df_psi["year"].values:
-    demo_psi_row = demo["psi_series"][demo["psi_series"]["year"] == selected_year]
-    if not demo_psi_row.empty:
-        df_psi = pd.concat([df_psi, demo_psi_row], ignore_index=True)
-
-if df_econ is not None and "year" in df_econ.columns and selected_year not in df_econ["year"].values:
-    demo_econ_row = demo["economics"][demo["economics"]["year"] == selected_year]
-    if not demo_econ_row.empty:
-        df_econ = pd.concat([df_econ, demo_econ_row], ignore_index=True)
-
-# ─── 2021 & 2023 жылдардағы тарихи құрғақшылық деректерін бекіту ───
-if not regional_data_available and df_psi is not None and "year" in df_psi.columns:
-    df_psi = df_psi.copy()
-    df_psi.loc[df_psi["year"] == 2021, ["psi", "delay_days", "risk"]] = [-3.200, 11, "HIGH_LATE"]
-    df_psi.loc[df_psi["year"] == 2023, ["psi", "delay_days", "risk"]] = [-2.100, 7, "HIGH_LATE"]
-
-if df_econ is not None and "year" in df_econ.columns:
-    df_econ = df_econ.copy()
-    df_econ.loc[df_econ["year"] == 2021, ["wheat_price_usd_t", "grain_prod_mt"]] = [310, 14.2]
-    df_econ.loc[df_econ["year"] == 2023, ["wheat_price_usd_t", "grain_prod_mt"]] = [248, 15.8]
+data = build_dashboard_data(
+    load_data(),
+    demo,
+    region_key=selected_region_key,
+    selected_year=selected_year,
+    lang=lang,
+)
+df_psi = data.df_psi
+df_norm = data.df_norm
+df_ndvi_cur = data.df_ndvi_cur
+df_ndvi_baseline = data.df_ndvi_baseline
+df_econ = data.df_econ
+df_hydro = data.df_hydro
+hydro_regions_all = data.hydro_regions_all
+df_backtest = data.df_backtest
+causality_data = data.causality_data
+regional_data_available = data.regional_data_available
+using_demo = data.using_demo
 
 # ─── Жедел Live-мәртебе блогы ──────────────────────────────
 is_live_season = (selected_year == current_calendar_year)
@@ -676,87 +637,31 @@ if is_live_season:
     </div>
     """, unsafe_allow_html=True)
 
-# ─── Базалық метрикаларды есептеу ────────────────────────────
-
-current_psi_row = df_psi[df_psi["year"] == selected_year] if "year" in df_psi.columns else pd.DataFrame()
-current_psi = float(current_psi_row["psi"].values[0]) if not current_psi_row.empty and pd.notna(current_psi_row["psi"].values[0]) else 0.0
-delay_days = int(current_psi_row["delay_days"].values[0]) if not current_psi_row.empty and pd.notna(current_psi_row["delay_days"].values[0]) else round(current_psi * -3.5)
-
-wheat_price = float(df_econ[df_econ["year"] == selected_year]["wheat_price_usd_t"].values[0]) if "year" in df_econ.columns and not df_econ[df_econ["year"] == selected_year].empty else 220
-grain_prod = float(df_econ[df_econ["year"] == selected_year]["grain_prod_mt"].values[0]) if "year" in df_econ.columns and not df_econ[df_econ["year"] == selected_year].empty else 19.2
-
-# ─── SMAI индикаторын таңдалған жылға сәйкестендіру ─────────
-smai_current = None
-if df_hydro is not None and not df_hydro.empty:
-    y_col = "smai" if "smai" in df_hydro.columns else "soil_moisture"
-    df_h_year = df_hydro[df_hydro["year"] == selected_year] if "year" in df_hydro.columns else pd.DataFrame()
-    if not df_h_year.empty and y_col in df_h_year.columns:
-        smai_current = float(df_h_year.sort_values("date")[y_col].iloc[-1])
-    elif y_col in df_hydro.columns:
-        smai_current = float(df_hydro.sort_values("date")[y_col].iloc[-1])
-
-if smai_current is None and not regional_data_available:
-    smai_current = 0.42
-    if selected_year == 2021:
-        smai_current = -2.55
-    elif selected_year == 2023:
-        smai_current = -1.80
-    elif selected_year in {2017, 2022, 2024}:
-        smai_current = 0.45
-if smai_current is None:
-    smai_current = 0.0
-
-# ─── Шок симуляциясы (Stress-Test / What-If Multi-Crop Engine) ─
-
-# Биологиялық сезімталдық коэффициенті (FAO-56 / FAO-33 стандарты):
-# Жоғары Kc және төмен төзімділікке ие дақылдар ылғал тапшылығынан көбірек зардап шегеді
-crop_sensitivity = (crop_kc / 1.10) * (4.2 / max(selected_crop_info.get("drought_tolerance_score", 3.5), 1.0))
-
-if shock_ili_smai < 0:
-    shock_factor = abs(shock_ili_smai) / 100.0  # 0.0 - 0.5
-    current_psi -= shock_factor * 5.0 * crop_sensitivity
-    wheat_price *= (1.0 + shock_factor * 0.6)
-    grain_prod *= max(0.2, 1.0 - shock_factor * 0.42 * crop_sensitivity)
-    smai_current -= shock_factor * 6.0
-
-    if df_vuln is not None and not df_vuln.empty:
-        df_vuln["vuln_score"] = np.clip(df_vuln["vuln_score"] + shock_factor * 70 * crop_sensitivity, 0, 100)
-        df_vuln["risk_level"] = np.where(
-            df_vuln["vuln_score"] >= 75, "HIGH",
-            np.where(df_vuln["vuln_score"] >= 40, "MEDIUM", "LOW")
-        )
-        df_vuln["map_color"] = np.where(
-            df_vuln["risk_level"] == "HIGH", "#FF3B30",
-            np.where(df_vuln["risk_level"] == "MEDIUM", "#FF9500", "#34C759")
-        )
-
-# ─── 2021 & 2023 құрғақшылық жылдары үшін шаруашылықтар осалдығы ───
-if selected_year in {2021, 2023} and df_vuln is not None and not df_vuln.empty:
-    drought_vuln_boost = 32 if selected_year == 2021 else 20
-    df_vuln["vuln_score"] = np.clip(df_vuln["vuln_score"] + drought_vuln_boost, 0, 100)
-    df_vuln["risk_level"] = np.where(
-        df_vuln["vuln_score"] >= 70, "HIGH",
-        np.where(df_vuln["vuln_score"] >= 40, "MEDIUM", "LOW")
-    )
-    df_vuln["map_color"] = np.where(
-        df_vuln["risk_level"] == "HIGH", "#FF3B30",
-        np.where(df_vuln["risk_level"] == "MEDIUM", "#FF9500", "#34C759")
-    )
+# ─── Базалық метрикалар және What-If шогы (dashboard/context.py) ───
+metrics = compute_metrics(
+    data,
+    selected_year=selected_year,
+    shock_ili_smai=shock_ili_smai,
+    crop_kc=crop_kc,
+    crop_info=selected_crop_info,
+    lang=lang,
+)
+current_psi = metrics.current_psi
+delay_days = metrics.delay_days
+wheat_price = metrics.wheat_price
+grain_prod = metrics.grain_prod
+smai_current = metrics.smai_current
+crop_sensitivity = metrics.crop_sensitivity
+shock_factor = metrics.shock_factor
+df_vuln = metrics.df_vuln
+risk_level = metrics.risk_level
+risk_level_text = metrics.risk_level_text
+risk_emoji = metrics.risk_emoji
+high_risk_count = metrics.high_risk_count
+moderate_risk_count = metrics.moderate_risk_count
 
 # ─── KPI-панелі ──────────────────────────────────────────────
 
-if current_psi < -1.5 or selected_year in {2021, 2023}:
-    risk_level = "HIGH"
-    risk_level_text = "ЖОҒАРЫ" if lang == "kk" else "ВЫСОКИЙ"
-    risk_emoji = "🔴"
-elif current_psi >= -0.5:
-    risk_level = "LOW"
-    risk_level_text = "ТӨМЕН" if lang == "kk" else "НИЗКИЙ"
-    risk_emoji = "🟢"
-else:
-    risk_level = "MEDIUM"
-    risk_level_text = "ОРТАША" if lang == "kk" else "УМЕРЕННЫЙ"
-    risk_emoji = "🟡"
 
 col1, col2, col3, col4, col5 = st.columns(5)
 
@@ -806,15 +711,6 @@ st.divider()
 
 # ─── AI Executive Summary ────────────────────────────────────
 
-high_risk_count = 0
-moderate_risk_count = 0
-if df_vuln is not None and not df_vuln.empty:
-    high_risk_count = len(df_vuln[df_vuln["risk_level"] == "HIGH"])
-    moderate_risk_count = len(df_vuln[df_vuln["risk_level"] == "MEDIUM"])
-else:
-    shock_factor = abs(shock_ili_smai) / 100.0 if 'shock_ili_smai' in locals() else 0
-    high_risk_count = int(12 + shock_factor * 40 * crop_sensitivity)
-    moderate_risk_count = int(18 + shock_factor * 20 * crop_sensitivity)
 
 render_ai_summary(
     psi_val=current_psi, 

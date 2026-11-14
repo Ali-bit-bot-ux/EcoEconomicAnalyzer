@@ -222,7 +222,8 @@
 - [x] **10.5b PhenoMap и SiloGrid:** вынесены в `dashboard/tabs/`; чтение parquet убрано из вкладки, `locals()`-проверки удалены, router переехал в модуль вкладки, AgroAdvisor без fallback-путей. `app.py` — ~1100 строк.
 - [/] **10.6 DashboardContext + data_repository:** единый контекст и проверка схем parquet.
   - [x] Отчёты генерируются один раз за rerun; `render_report_downloads` обслуживает сайдбар и низ страницы. Браузер: 4 кнопки отдают одинаковые xlsx (3 листа) и md.
-  - [ ] `DashboardContext` для производных метрик; `data_repository` со схемами.
+  - [x] `dashboard/context.py`: `DashboardData` + `DashboardMetrics`, чистые функции без Streamlit; 0 расхождений со старым кодом на 600 комбинациях; 9 юнит-тестов. `app.py` — ~930 строк.
+  - [ ] `data_repository` со схемами parquet.
 - [ ] **10.7 Разделение config:** чистые константы без import-time `mkdir`/logging; изоляция `.env`.
 - [ ] **10.8 Тестовая гигиена:** soak/UI-тесты за флагами, CI-конфиг, тесты без записи в tracked data.
 

@@ -25,6 +25,7 @@ Presentation (Streamlit)
   dashboard/common.py       — тема Plotly, цвета, картографические константы
   dashboard/components.py   — переиспользуемые блоки (AI-сводка)
   dashboard/data_access.py  — load_data(), region_frame(), demo fallback
+  dashboard/context.py      — выбор данных региона и What-If метрики (без Streamlit)
   dashboard/reporting.py    — Excel/Markdown-отчёты
   dashboard/tabs/*.py       — изолированные экраны
 
@@ -106,7 +107,8 @@ dashboard.app: выбор региона/культуры/года, What-If
   - `dashboard/tabs/contagion.py`;
   - `dashboard/tabs/vulnerability.py`;
   - `dashboard/tabs/backtest.py`.
-- `app.py` сокращён с 2825 до ~1100 строк: конфиг, CSS, сайдбар, производные метрики и регистрация вкладок.
+- `app.py` сокращён с 2825 до ~930 строк: конфиг, CSS, сайдбар, KPI-разметка и регистрация вкладок.
+- Выбор данных и What-If расчёт вынесены в чистый модуль `dashboard/context.py` без Streamlit: `build_dashboard_data` → `DashboardData`, `compute_metrics` → `DashboardMetrics`. Перед заменой новый код сверен со старым на 600 комбинациях регион × культура × год × шок × язык — 0 расхождений. Покрыт `tests/test_dashboard_context.py` (9 тестов).
 - Убраны проверки `'shock_factor' in locals()`; shock-фактор передаётся явно.
 - AgroAdvisor импортируется напрямую; удалены fallback-пути, включая хардкод `D:/legion/...`.
 - HydroRisk больше не показывает неподтверждённые «27 дней» и синтетические Pearson p-values; Vulnerability больше не строит synthetic heatmap fallback.
@@ -119,7 +121,7 @@ dashboard.app: выбор региона/культуры/года, What-If
 ## 5. Следующие шаги миграции
 
 1. ~~Убрать дублирование блока скачивания отчётов~~ — сделано: Excel/Markdown генерируются один раз за rerun, обе точки (сайдбар и низ страницы) рисует `components.render_report_downloads`.
-2. Вынести производные метрики (`current_psi`, `shock_factor`, `df_vuln`) из `app.py` в `dashboard/context.py` с явным `DashboardContext`.
+2. ~~Вынести производные метрики~~ — сделано: `dashboard/context.py`.
 3. Разделить `config/settings.py` на чистые константы и загрузку `.env`; убрать `mkdir` и логирование на import-time.
 4. Ввести `modules/data_repository.py` с реестром parquet-файлов и проверкой обязательных колонок.
 5. Убрать legacy-путь `main.py` из README как основной; оставить как CLI для сборки данных.
