@@ -71,7 +71,7 @@ def build_dashboard_data(raw_data, demo, *, region_key, selected_year, lang) -> 
     df_econ = _first_available(raw_data.get("economics"), demo["economics"])
     df_hydro = _first_available(reg_hydro, raw_data.get("hydroborder"))
 
-    df_vuln = _first_available(raw_data.get("vuln_map_regions"), raw_data.get("vuln_map"))
+    df_vuln = raw_data.get("vuln_map_regions")
     if df_vuln is not None:
         df_vuln = df_vuln.copy()
         if lang == "kk" and "name_kk" in df_vuln.columns:

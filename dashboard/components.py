@@ -5,6 +5,25 @@ import streamlit as st
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
+def render_schema_issues(issues, lang):
+    """Name broken data files instead of letting a tab fail later."""
+    if not issues:
+        return
+    rows = []
+    for item in issues:
+        if item.get("missing"):
+            detail = ("жоқ бағандар: " if lang == "kk" else "нет колонок: ") + ", ".join(item["missing"])
+        else:
+            detail = ("оқу қатесі: " if lang == "kk" else "ошибка чтения: ") + str(item.get("error"))
+        rows.append(f"- `{item['file']}` — {detail}")
+    header = (
+        "⚠️ Кейбір деректер файлдары жарамсыз, олар қолданылмайды (тиісті блоктар fallback немесе «деректер жоқ» көрсетеді):"
+        if lang == "kk" else
+        "⚠️ Часть файлов данных повреждена и не используется (соответствующие блоки показывают fallback или «нет данных»):"
+    )
+    st.warning(header + "\n\n" + "\n".join(rows))
+
+
 def render_report_downloads(*, lang, xlsx_bytes, xlsx_error, md_text, xlsx_name, md_name, key_prefix, columns=False):
     """Excel + Markdown download buttons; reports are generated once by the caller."""
     xlsx_help = (

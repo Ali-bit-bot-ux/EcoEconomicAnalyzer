@@ -1,7 +1,8 @@
-"""Single place for dashboard data loading and regional slicing."""
+"""Single place for dashboard data loading, schema checks and regional slicing."""
 
 import datetime
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -9,41 +10,79 @@ import streamlit as st
 
 from config.settings import CURRENT_YEAR, PROCESSED_DIR
 
+DATA_FILES = {
+    "economics": "economics.parquet",
+    "phenoshift": "phenoshift.parquet",
+    "phenological_norm": "phenological_norm.parquet",
+    "ndvi_current": f"ndvi_current_{CURRENT_YEAR}.parquet",
+    "ndvi_baseline_regions": "ndvi_baseline_regions.parquet",
+    "phenological_norm_regions": "phenological_norm_regions.parquet",
+    "phenoshift_regions": "phenoshift_regions.parquet",
+    "hydroborder": "hydroborder.parquet",
+    "hydroborder_regions": "hydroborder_regions.parquet",
+    "vuln_map_regions": "vuln_map_regions.parquet",
+    "backtest_2021": "backtest_2021_regions.parquet",
+}
+
+# Only the columns the dashboard actually reads; extra columns are allowed.
+REQUIRED_COLUMNS = {
+    "economics": {"year", "wheat_price_usd_t", "grain_prod_mt"},
+    "phenoshift": {"year", "psi"},
+    "phenological_norm": {"doy", "ndvi_mean", "ndvi_upper", "ndvi_lower"},
+    "ndvi_current": {"doy", "ndvi"},
+    "ndvi_baseline_regions": {"region_id", "year", "doy", "ndvi"},
+    "phenological_norm_regions": {"region_id", "doy", "ndvi_mean", "ndvi_upper", "ndvi_lower"},
+    "phenoshift_regions": {"region_id", "year", "psi"},
+    "hydroborder": {"date", "basin"},
+    "hydroborder_regions": {"region_id", "date", "basin", "smai"},
+    "vuln_map_regions": {"region_id", "name", "lat", "lon", "area_ha",
+                         "nearest_elevator_km", "vuln_score", "risk_level"},
+    "backtest_2021": {"region_id", "date", "smai"},
+}
+
+
+def read_processed(processed_dir: Path) -> dict:
+    """Read processed files; frames that fail to load or miss columns become None.
+
+    Problems are reported in data["schema_issues"] so the UI can name the file
+    instead of failing later inside a tab.
+    """
+    data, issues = {}, []
+
+    for key, filename in DATA_FILES.items():
+        path = Path(processed_dir) / filename
+        data[key] = None
+        if not path.exists():
+            continue
+        try:
+            df = pd.read_parquet(path)
+        except Exception as e:
+            issues.append({"key": key, "file": filename, "error": f"{type(e).__name__}: {e}", "missing": []})
+            continue
+        missing = sorted(REQUIRED_COLUMNS.get(key, set()) - set(df.columns))
+        if missing:
+            issues.append({"key": key, "file": filename, "error": None, "missing": missing})
+            continue
+        data[key] = df
+
+    causality_path = Path(processed_dir) / "causality_report.json"
+    data["causality"] = None
+    if causality_path.exists():
+        try:
+            with open(causality_path, encoding="utf-8") as f:
+                data["causality"] = json.load(f)
+        except (OSError, json.JSONDecodeError) as e:
+            issues.append({"key": "causality", "file": causality_path.name,
+                           "error": f"{type(e).__name__}: {e}", "missing": []})
+
+    data["schema_issues"] = issues
+    return data
+
 
 @st.cache_data(ttl=10)
 def load_data():
-    """Load all processed parquet files once per rerun."""
-    data = {}
-
-    files = {
-        "economics": PROCESSED_DIR / "economics.parquet",
-        "phenoshift": PROCESSED_DIR / "phenoshift.parquet",
-        "phenological_norm": PROCESSED_DIR / "phenological_norm.parquet",
-        "ndvi_current": PROCESSED_DIR / f"ndvi_current_{CURRENT_YEAR}.parquet",
-        "ndvi_baseline_regions": PROCESSED_DIR / "ndvi_baseline_regions.parquet",
-        "phenological_norm_regions": PROCESSED_DIR / "phenological_norm_regions.parquet",
-        "phenoshift_regions": PROCESSED_DIR / "phenoshift_regions.parquet",
-        "hydroborder": PROCESSED_DIR / "hydroborder.parquet",
-        "hydroborder_regions": PROCESSED_DIR / "hydroborder_regions.parquet",
-        "silos": PROCESSED_DIR / "silos.parquet",
-        "agricontagion_nodes": PROCESSED_DIR / "agricontagion.parquet",
-        "vuln_map": PROCESSED_DIR / "vuln_map.parquet",
-        "vuln_map_regions": PROCESSED_DIR / "vuln_map_regions.parquet",
-        "backtest_2021": PROCESSED_DIR / "backtest_2021_regions.parquet",
-        "backtest_2021_summary": PROCESSED_DIR / "backtest_2021_summary.parquet",
-    }
-
-    for key, path in files.items():
-        data[key] = pd.read_parquet(path) if path.exists() else None
-
-    causality_path = PROCESSED_DIR / "causality_report.json"
-    if causality_path.exists():
-        with open(causality_path, encoding="utf-8") as f:
-            data["causality"] = json.load(f)
-    else:
-        data["causality"] = None
-
-    return data
+    """Load all processed data once per rerun."""
+    return read_processed(PROCESSED_DIR)
 
 
 @st.cache_data(ttl=300)

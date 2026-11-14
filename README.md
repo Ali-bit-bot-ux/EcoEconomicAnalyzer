@@ -263,7 +263,7 @@ EcoEconomicAnalyzer/
 │       ├── contagion.py               # AgriContagion
 │       └── backtest.py                # Backtesting 2021
 ├── scripts/                           # Сбор данных и оффлайн-кэша
-├── tests/                             # 124 автотеста
+├── tests/                             # 130 автотестов
 ├── docs/features/                     # Спецификации фич
 ├── ARCHITECTURE.md                    # Слои, правила и план миграции
 ├── requirements.txt
@@ -276,7 +276,7 @@ EcoEconomicAnalyzer/
 
 - **Реальные 2026-ряды:** `ndvi_current_2026` (514 наблюдений), `ndvi_baseline_regions` (2015–2025), `hydroborder_regions` (12 102 строки SMAP), `smap_current_2026` (919 строк).
 - **Источники:** GEE `COPERNICUS/S2_SR_HARMONIZED`, `NASA/SMAP/SPL3SMP_E/006`; оффлайн-резерв — Sentinel-1 RTC из Copernicus / Microsoft Planetary Computer (65 acquisition по 4 регионам).
-- **Тесты:** `python tests/run_all_daryn_tests.py` — **124/124** (данные, космический сегмент, оффлайн-кэш, двуязычие, метрики дашборда, регрессия модулей).
+- **Тесты:** `python tests/run_all_daryn_tests.py` — **130/130** (данные и их схемы, космический сегмент, оффлайн-кэш, двуязычие, метрики дашборда, регрессия модулей).
 - **Сборка:** `python -m py_compile` для затронутых файлов проходит.
 - **GEE live:** проект `daryn-505019`; health check `ok`.
 - **Архитектура:** правила слоёв и план миграции — в [`ARCHITECTURE.md`](ARCHITECTURE.md).

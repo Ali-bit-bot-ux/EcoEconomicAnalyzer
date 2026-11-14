@@ -123,7 +123,7 @@ dashboard.app: выбор региона/культуры/года, What-If
 1. ~~Убрать дублирование блока скачивания отчётов~~ — сделано: Excel/Markdown генерируются один раз за rerun, обе точки (сайдбар и низ страницы) рисует `components.render_report_downloads`.
 2. ~~Вынести производные метрики~~ — сделано: `dashboard/context.py`.
 3. Разделить `config/settings.py` на чистые константы и загрузку `.env`; убрать `mkdir` и логирование на import-time.
-4. Ввести `modules/data_repository.py` с реестром parquet-файлов и проверкой обязательных колонок.
+4. ~~Реестр файлов и проверка колонок~~ — сделано в `dashboard/data_access.py`: `DATA_FILES` + `REQUIRED_COLUMNS`, `read_processed()` превращает нечитаемые файлы и файлы без нужных колонок в `None` и пишет их в `schema_issues`; UI называет файл и колонки (`components.render_schema_issues`). Неиспользуемые `silos`, `agricontagion`, `backtest_2021_summary` больше не читаются; синтетический fallback `vuln_map.parquet` удалён.
 5. Убрать legacy-путь `main.py` из README как основной; оставить как CLI для сборки данных.
 6. Добавить `pytest`/CI-конфиг и отделить медленные soak/UI-тесты (`RUN_SOAK=1`, `RUN_UI=1`).
 

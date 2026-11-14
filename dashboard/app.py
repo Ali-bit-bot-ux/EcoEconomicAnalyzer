@@ -32,7 +32,7 @@ from dashboard.space_segment_tab import render_space_segment_tab
 from dashboard.agroadvisor_tab import render_agroadvisor_tab
 from dashboard.data_access import load_data, get_demo_data
 from dashboard.context import build_dashboard_data, compute_metrics
-from dashboard.components import render_ai_summary, render_report_downloads
+from dashboard.components import render_ai_summary, render_report_downloads, render_schema_issues
 from dashboard.tabs.contagion import render_contagion_tab
 from dashboard.tabs.backtest import render_backtest_tab
 from dashboard.tabs.phenomap import render_phenomap_tab
@@ -585,8 +585,9 @@ st.markdown(f"""
 
 # Деректерді жүктейміз (dashboard/context.py)
 demo = get_demo_data()
+raw_data = load_data()
 data = build_dashboard_data(
-    load_data(),
+    raw_data,
     demo,
     region_key=selected_region_key,
     selected_year=selected_year,
@@ -824,6 +825,8 @@ if using_demo:
         "⚠️ Региональные данные 2026 не найдены: показанные значения — демонстрационный fallback, "
         "а не реальные измерения."
     )
+
+render_schema_issues(raw_data.get("schema_issues", []), lang)
 
 
 # ══════════════════════════════════════════════

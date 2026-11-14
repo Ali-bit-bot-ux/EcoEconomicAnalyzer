@@ -76,7 +76,7 @@ class TestDashboardContext(unittest.TestCase):
         self.assertEqual(m.moderate_risk_count, int((m.df_vuln["risk_level"] == "MEDIUM").sum()))
 
     def test_missing_vulnerability_does_not_invent_farms(self):
-        raw = dict(self.raw, vuln_map_regions=None, vuln_map=None)
+        raw = dict(self.raw, vuln_map_regions=None)
         data = build_dashboard_data(raw, self.demo, region_key="sko", selected_year=2026, lang="ru")
         m = self._metrics(data, shock=-50)
         self.assertIsNone(m.df_vuln)
