@@ -101,8 +101,11 @@ dashboard.app: выбор региона/культуры/года, What-If
   - `dashboard/reporting.py` — Excel/Markdown-отчёты.
 - Из `app.py` вынесены вкладки:
   - `dashboard/tabs/contagion.py`;
-  - `dashboard/tabs/backtest.py`.
-- `app.py` сокращён с 2825 до ~2110 строк.
+  - `dashboard/tabs/backtest.py`;
+  - `dashboard/tabs/hydrorisk.py`;
+  - `dashboard/tabs/vulnerability.py`.
+- `app.py` сокращён с 2825 до ~1719 строк.
+- HydroRisk больше не показывает неподтверждённые «27 дней» и синтетические Pearson p-values; Vulnerability больше не строит synthetic heatmap fallback.
 - Исправлен пропущенный `Optional` (потенциальный `NameError`).
 - `src/`, `dataset/`, `pipeline/` остаются каноническими; дубли удалены.
 - FieldShift вынесен из этого репозитория — это отдельный проект.
@@ -112,8 +115,6 @@ dashboard.app: выбор региона/культуры/года, What-If
 ## 5. Следующие шаги миграции
 
 1. Вынести оставшиеся вкладки из `app.py`:
-   - `hydrorisk` (низкий риск),
-   - `vulnerability` (средний: зависит от фильтрации `df_vuln`),
    - `phenomap` (средний: читает `ndvi_timeseries.parquet` внутри вкладки),
    - `silogrid` (средний: router + `st.session_state`),
    - `agroadvisor`/`space` уже модульные — оставить.

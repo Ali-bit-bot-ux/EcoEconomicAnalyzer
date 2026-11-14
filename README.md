@@ -255,8 +255,10 @@ EcoEconomicAnalyzer/
 │   ├── agroadvisor_tab.py
 │   ├── space_segment_tab.py
 │   └── tabs/
-│       ├── contagion.py               # вынесенная вкладка Contagion
-│       └── backtest.py                # вынесенная вкладка Backtesting 2021
+│       ├── hydrorisk.py               # HydroRisk / SMAP-SMAI
+│       ├── vulnerability.py           # MicroVulnerability
+│       ├── contagion.py               # AgriContagion
+│       └── backtest.py                # Backtesting 2021
 ├── scripts/                           # Сбор данных и оффлайн-кэша
 ├── tests/                             # 115 автотестов
 ├── docs/features/                     # Спецификации фич
