@@ -2,7 +2,7 @@
 
 **Дата обновления:** 2026-11-14
 **Текущий рубеж:** Phase 9 закрыт локально; 9.11 заблокирован отсутствием исходной геометрии 42 полей.
-**Статус:** PSI разведён на `PSI_radar` и PhenoShift NDVI; SMAI-backtest переведён на декадную норму 2015–2020; 115/115 тестов. README, requirements, адаптивность и synthetic-fallback закрыты. Остались внешний smoke Streamlit Cloud, 42-полевая валидация (нет исходников) и опциональный реальный ряд цен.
+**Статус:** PSI разведён на `PSI_radar` и PhenoShift NDVI; SMAI-backtest переведён на декадную норму 2015–2020; 115/115 тестов. README, requirements, адаптивность и synthetic-fallback закрыты. Начата архитектурная чистка: удалены дубли и легаси, `app.py` сокращён с 2825 до ~2110 строк, вынесены `common/data_access/components/reporting` и вкладки Contagion/Backtesting. Остались внешний smoke Streamlit Cloud, 42-полевая валидация (нет исходников), оставшиеся вкладки и опциональный реальный ряд цен.
 
 ## 1. Сохранённая база
 - Phase 3–6: 4 региона, 5 культур, 20 районов, 207 ХПП, реактивная карта и экспресс-аудит.
@@ -93,15 +93,23 @@
 - `README.md` — актуальные 8 вкладок, архитектура, данные 2026 и раздел «Ограничения».
 - `requirements.txt` — добавлен `google-auth`; удалены неиспользуемые geemap, scikit-learn, matplotlib, seaborn, faostat, tqdm.
 - `modules/m5_microvulnerability.py` — synthetic-grid fallback заменён на явную ошибку.
-- `dashboard/app.py` — адаптивный CSS ≤768 px, тёмный хедер, предупреждение demo-fallback, короткая подпись метрики.
-- `PROJECT_STATE.md`, `ROADMAP.md` — актуальные статусы; Git-коммит создаётся в этой сессии.
+- `dashboard/app.py` — адаптивный CSS ≤768 px, тёмный хедер, предупреждение demo-fallback, короткая подпись метрики; после архитектурной чистки — оркестратор без дублей.
+- `dashboard/common.py` — тема Plotly, цвета, картографические константы.
+- `dashboard/data_access.py` — `load_data`, `region_frame`, детерминированный demo fallback.
+- `dashboard/components.py` — `render_ai_summary`.
+- `dashboard/reporting.py` — Excel/Markdown-отчёты; `app.py` реэкспортирует их для тестов.
+- `dashboard/tabs/contagion.py`, `dashboard/tabs/backtest.py` — вынесенные вкладки.
+- `ARCHITECTURE.md` — слои, правила, поток данных и план миграции.
+- Удалены недостижимые дубли `dashboard/src/`, `dashboard/dataset/`, устаревший `cache/`, легаси `modules/telegram_bot.py`, `tests/inspect_phase5.py`; `tests/test_gee.py` → `scripts/gee_auth.py`.
+- `PROJECT_STATE.md`, `ROADMAP.md` — актуальные статусы.
 - Временный браузерный скрипт удалён; QA-артефакты вне репозитория.
 
 ## 7. Следующее атомарное действие (платформа)
 - Deploy: внешний smoke Streamlit Cloud после пуша; локальные README/requirements/адаптивность уже закрыты.
 - 9.11 (blocked): пользователю нужно предоставить исходную геометрию 42 полей (GeoJSON/shp) и/или исходный NASA-USDA 2021. Без них field-level проверка 18.06/−1.68/27 ± 4.5 невозможна; региональный бэктест уже честно показан в UI.
 - Economics (optional): подключить реальный месячный ряд цен, если появится API; иначе оставить прогнозную пометку.
-- FieldShift: `docs/features/fieldshift/` пока не отслеживается Git и не входит в Phase 9; это отдельная Phase 10.
+- FieldShift: вынесен из этого репозитория как отдельный проект; в AgriCascade не развивается.
+- Архитектура: вынести оставшиеся вкладки HydroRisk, Vulnerability, PhenoMap, SiloGrid в `dashboard/tabs/`; убрать дублирование блока скачивания отчётов; ввести `DashboardContext` и `data_repository`.
 - Презентационные материалы пользователь готовит самостоятельно; платформенный роудмап их не включает.
 
 ## 8. Resume Script

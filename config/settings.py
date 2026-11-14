@@ -14,13 +14,6 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # ─────────────────────────────────────────────
-# Настройки Telegram бота (Модуль оповещений)
-# ─────────────────────────────────────────────
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
-
-
-# ─────────────────────────────────────────────
 # Пути проекта
 # ─────────────────────────────────────────────
 BASE_DIR = Path(__file__).resolve().parent.parent

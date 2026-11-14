@@ -7,7 +7,7 @@ try:
     ee.Authenticate(auth_mode='notebook')
     
     # 2. Сразу инициализируемся с указанием проекта
-    ee.Initialize(project='daryn-505110')
+    ee.Initialize(project='daryn-505019')
     
     print("✅ ЖБ вариант сработал! Доступ получен, токен сохранен.")
 except Exception as e:

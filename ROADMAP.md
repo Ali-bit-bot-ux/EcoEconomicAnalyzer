@@ -208,3 +208,18 @@
 - [x] **9.8 UI/deploy (локально):** новые parquet, `space_cache`, скрипты, тесты и код закоммичены (`11eb20c`) и отправлены в `origin/main`. README переписан под 8 вкладок и ограничения, requirements очищен, CSS ≤768 px и тёмный хедер добавлены, браузер 390/1440 без overflow и JS-ошибок. Осталось внешнее: smoke Streamlit Cloud после пуша.
 - [ ] **9.9 Economics (optional):** подключить реальный месячный ряд цен, если доступен API; иначе оставить явную прогнозную пометку.
 
+---
+
+## Phase 10 — Архитектурная чистка (2026-11-14)
+**Цель:** превратить monolith `app.py` в слоистую структуру Presentation → Domain → Integrations/Data.
+**Статус:** in_progress.
+
+- [x] **10.1 Удаление дублей:** `dashboard/src/`, `dashboard/dataset/`, `cache/`; легаси Telegram; `tests/test_gee.py` → `scripts/gee_auth.py`; `tests/inspect_phase5.py` удалён.
+- [x] **10.2 Общие модули дашборда:** `dashboard/common.py`, `data_access.py`, `components.py`, `reporting.py`.
+- [x] **10.3 Первые вынесенные вкладки:** `dashboard/tabs/contagion.py`, `dashboard/tabs/backtest.py`; `app.py` сокращён с 2825 до ~2110 строк.
+- [x] **10.4 Документация:** `ARCHITECTURE.md`; README синхронизирован со структурой.
+- [ ] **10.5 Оставшиеся вкладки:** HydroRisk, Vulnerability, PhenoMap, SiloGrid.
+- [ ] **10.6 DashboardContext + data_repository:** единый контекст и проверка схем parquet.
+- [ ] **10.7 Разделение config:** чистые константы без import-time `mkdir`/logging; изоляция `.env`.
+- [ ] **10.8 Тестовая гигиена:** soak/UI-тесты за флагами, CI-конфиг, тесты без записи в tracked data.
+

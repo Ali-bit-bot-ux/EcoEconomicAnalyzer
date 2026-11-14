@@ -17,6 +17,14 @@ data/raw/
 
 # Логи
 logs/
+*.log
+
+# Генерируемые отчёты и кэш OSM/Overpass
+reports/
+cache/
+
+# Локальные research-документы (хранятся вне репозитория)
+*.docx
 
 # Python
 /Python/

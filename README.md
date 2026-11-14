@@ -208,8 +208,10 @@ cp .env.example .env
 
 ### 4. Запуск
 ```bash
+# канонический entrypoint
 streamlit run dashboard/app.py
-# или
+
+# опционально: legacy-пайплайн (нужна авторизация GEE)
 python main.py --dashboard
 ```
 
@@ -245,13 +247,20 @@ EcoEconomicAnalyzer/
 │   ├── gee_client.py                  # GEE: Sentinel-1/2, SMAP
 │   └── economic_fetcher.py
 ├── dashboard/
-│   ├── app.py                         # 8 вкладок и сайдбар
+│   ├── app.py                         # оркестратор: CSS, сайдбар, 8 вкладок
+│   ├── common.py                      # тема Plotly, цвета, карты
+│   ├── data_access.py                 # load_data(), region_frame(), demo fallback
+│   ├── components.py                  # AI-сводка
+│   ├── reporting.py                   # Excel/Markdown-отчёты
 │   ├── agroadvisor_tab.py
 │   ├── space_segment_tab.py
-│   └── gis_engine.py
+│   └── tabs/
+│       ├── contagion.py               # вынесенная вкладка Contagion
+│       └── backtest.py                # вынесенная вкладка Backtesting 2021
 ├── scripts/                           # Сбор данных и оффлайн-кэша
 ├── tests/                             # 115 автотестов
 ├── docs/features/                     # Спецификации фич
+├── ARCHITECTURE.md                    # Слои, правила и план миграции
 ├── requirements.txt
 └── README.md
 ```
@@ -265,6 +274,7 @@ EcoEconomicAnalyzer/
 - **Тесты:** `python tests/run_all_daryn_tests.py` — **115/115** (данные, космический сегмент, оффлайн-кэш, двуязычие, регрессия модулей).
 - **Сборка:** `python -m py_compile` для затронутых файлов проходит.
 - **GEE live:** проект `daryn-505019`; health check `ok`.
+- **Архитектура:** правила слоёв и план миграции — в [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 
