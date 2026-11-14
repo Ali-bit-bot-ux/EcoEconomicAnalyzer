@@ -2,7 +2,7 @@
 
 **Дата обновления:** 2026-11-14
 **Текущий рубеж:** Phase 9 закрыт локально; 9.11 заблокирован отсутствием исходной геометрии 42 полей.
-**Статус:** PSI разведён на `PSI_radar` и PhenoShift NDVI; SMAI-backtest переведён на декадную норму 2015–2020; 115/115 тестов. README, requirements, адаптивность и synthetic-fallback закрыты. Начата архитектурная чистка: удалены дубли и легаси, `app.py` сокращён с 2825 до ~1719 строк, вынесены `common/data_access/components/reporting` и вкладки HydroRisk/Vulnerability/Contagion/Backtesting. Остались внешний smoke Streamlit Cloud, 42-полевая валидация (нет исходников), оставшиеся вкладки и опциональный реальный ряд цен.
+**Статус:** PSI разведён на `PSI_radar` и PhenoShift NDVI; SMAI-backtest переведён на декадную норму 2015–2020; 115/115 тестов. README, requirements, адаптивность и synthetic-fallback закрыты. Начата архитектурная чистка: удалены дубли и легаси, `app.py` сокращён с 2825 до ~1100 строк, вынесены `common/data_access/components/reporting` и все шесть вычислительных вкладок (PhenoMap/HydroRisk/SiloGrid/Contagion/Vulnerability/Backtesting). Остались внешний smoke Streamlit Cloud, 42-полевая валидация (нет исходников), `DashboardContext`/`data_repository` и опциональный реальный ряд цен. Коммиты `fbcdabb`, `fe6cc09` и следующий за ними пока не отправлены: `git push` зависает на интерактивном Git Credential Manager, пушить нужно из терминала пользователя.
 
 ## 1. Сохранённая база
 - Phase 3–6: 4 региона, 5 культур, 20 районов, 207 ХПП, реактивная карта и экспресс-аудит.
@@ -98,7 +98,8 @@
 - `dashboard/data_access.py` — `load_data`, `region_frame`, детерминированный demo fallback.
 - `dashboard/components.py` — `render_ai_summary`.
 - `dashboard/reporting.py` — Excel/Markdown-отчёты; `app.py` реэкспортирует их для тестов.
-- `dashboard/tabs/hydrorisk.py`, `dashboard/tabs/vulnerability.py`, `dashboard/tabs/contagion.py`, `dashboard/tabs/backtest.py` — вынесенные вкладки.
+- `dashboard/tabs/phenomap.py`, `hydrorisk.py`, `silogrid.py`, `contagion.py`, `vulnerability.py`, `backtest.py` — вынесенные вкладки; `data_access.load_ndvi_timeseries` — кэшированное чтение legacy-архива NDVI.
+- Браузер 2026-11-14 (10.5b): смена региона СКО → Костанай перерисовывает районы PhenoMap; кнопка маршрута SiloGrid строит маршрут; folium-карта рисует 5 районов; 8 вкладок, KK/RU, 0 JS-ошибок.
 - `ARCHITECTURE.md` — слои, правила, поток данных и план миграции.
 - Удалены недостижимые дубли `dashboard/src/`, `dashboard/dataset/`, устаревший `cache/`, легаси `modules/telegram_bot.py`, `tests/inspect_phase5.py`; `tests/test_gee.py` → `scripts/gee_auth.py`.
 - `PROJECT_STATE.md`, `ROADMAP.md` — актуальные статусы.

@@ -6,7 +6,6 @@ Connects the scientific Quareo Drought Dataset and AI Recommendation Engine
 Fully bilingual: every UI label and dataset value follows the selected `lang`.
 """
 
-import os
 import sys
 from pathlib import Path
 import streamlit as st
@@ -16,33 +15,16 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-# Add dashboard and cwd to sys.path
-for p in [Path(__file__).resolve().parent, Path.cwd(), Path.cwd() / "src"]:
-    if str(p) not in sys.path:
-        sys.path.insert(0, str(p))
-
-try:
-    from src.dataset_loader import DroughtDataset
-    from src.drought_advisor import DroughtAdvisor
-except ImportError:
-    from dataset_loader import DroughtDataset
-    from drought_advisor import DroughtAdvisor
+from src.dataset_loader import DroughtDataset
+from src.drought_advisor import DroughtAdvisor
 
 
 @st.cache_resource
 def get_advisor_engine():
     """Initializes and caches the DroughtDataset and DroughtAdvisor."""
-    possible_paths = [
-        PROJECT_ROOT / "dataset",
-        Path(__file__).resolve().parent.parent / "dataset",
-        Path(__file__).resolve().parent / "dataset",
-        Path.cwd() / "dataset",
-        Path.cwd() / "dashboard" / "dataset",
-        Path("D:/legion/Projects/daryn/dataset"),
-    ]
-    dataset_dir = next((p for p in possible_paths if p.exists()), None)
-    if dataset_dir is None:
-        raise FileNotFoundError("Папка dataset не найдена ни в одном из путей.")
+    dataset_dir = PROJECT_ROOT / "dataset"
+    if not dataset_dir.exists():
+        raise FileNotFoundError(f"Папка dataset не найдена: {dataset_dir}")
     ds = DroughtDataset(dataset_dir=str(dataset_dir))
     advisor = DroughtAdvisor(ds)
     return ds, advisor

@@ -255,7 +255,9 @@ EcoEconomicAnalyzer/
 │   ├── agroadvisor_tab.py
 │   ├── space_segment_tab.py
 │   └── tabs/
+│       ├── phenomap.py                # PhenoMap / NDVI + районная картограмма
 │       ├── hydrorisk.py               # HydroRisk / SMAP-SMAI
+│       ├── silogrid.py                # 207 ХПП, маршруты, ценовая цепочка
 │       ├── vulnerability.py           # MicroVulnerability
 │       ├── contagion.py               # AgriContagion
 │       └── backtest.py                # Backtesting 2021

@@ -99,12 +99,16 @@ dashboard.app: выбор региона/культуры/года, What-If
   - `dashboard/data_access.py` — `load_data`, `region_frame`, детерминированный demo fallback;
   - `dashboard/components.py` — `render_ai_summary`;
   - `dashboard/reporting.py` — Excel/Markdown-отчёты.
-- Из `app.py` вынесены вкладки:
-  - `dashboard/tabs/contagion.py`;
-  - `dashboard/tabs/backtest.py`;
+- Из `app.py` вынесены все шесть вычислительных вкладок:
+  - `dashboard/tabs/phenomap.py` (чтение `ndvi_timeseries.parquet` перенесено в кэшированный `data_access.load_ndvi_timeseries`);
   - `dashboard/tabs/hydrorisk.py`;
-  - `dashboard/tabs/vulnerability.py`.
-- `app.py` сокращён с 2825 до ~1719 строк.
+  - `dashboard/tabs/silogrid.py` (вместе с кэшированным `GrainLogisticsRouter`);
+  - `dashboard/tabs/contagion.py`;
+  - `dashboard/tabs/vulnerability.py`;
+  - `dashboard/tabs/backtest.py`.
+- `app.py` сокращён с 2825 до ~1100 строк: конфиг, CSS, сайдбар, производные метрики и регистрация вкладок.
+- Убраны проверки `'shock_factor' in locals()`; shock-фактор передаётся явно.
+- AgroAdvisor импортируется напрямую; удалены fallback-пути, включая хардкод `D:/legion/...`.
 - HydroRisk больше не показывает неподтверждённые «27 дней» и синтетические Pearson p-values; Vulnerability больше не строит synthetic heatmap fallback.
 - Исправлен пропущенный `Optional` (потенциальный `NameError`).
 - `src/`, `dataset/`, `pipeline/` остаются каноническими; дубли удалены.
@@ -114,16 +118,12 @@ dashboard.app: выбор региона/культуры/года, What-If
 
 ## 5. Следующие шаги миграции
 
-1. Вынести оставшиеся вкладки из `app.py`:
-   - `phenomap` (средний: читает `ndvi_timeseries.parquet` внутри вкладки),
-   - `silogrid` (средний: router + `st.session_state`),
-   - `agroadvisor`/`space` уже модульные — оставить.
-2. Убрать дублирование блока скачивания отчётов (сайдбар и низ страницы) в один компонент.
-3. Вынести `load_data`-зависимые производные (`current_psi`, `shock_factor`, `df_vuln`) в `dashboard/context.py` с явным `DashboardContext`.
-4. Разделить `config/settings.py` на чистые константы и загрузку `.env`; убрать `mkdir` и логирование на import-time.
-5. Ввести `modules/data_repository.py` с реестром parquet-файлов и проверкой обязательных колонок.
-6. Убрать legacy-путь `main.py` из README как основной; оставить как CLI для сборки данных.
-7. Добавить `pytest`/CI-конфиг и отделить медленные soak/UI-тесты (`RUN_SOAK=1`, `RUN_UI=1`).
+1. Убрать дублирование блока скачивания отчётов (сайдбар и низ страницы) в один компонент.
+2. Вынести производные метрики (`current_psi`, `shock_factor`, `df_vuln`) из `app.py` в `dashboard/context.py` с явным `DashboardContext`.
+3. Разделить `config/settings.py` на чистые константы и загрузку `.env`; убрать `mkdir` и логирование на import-time.
+4. Ввести `modules/data_repository.py` с реестром parquet-файлов и проверкой обязательных колонок.
+5. Убрать legacy-путь `main.py` из README как основной; оставить как CLI для сборки данных.
+6. Добавить `pytest`/CI-конфиг и отделить медленные soak/UI-тесты (`RUN_SOAK=1`, `RUN_UI=1`).
 
 ---
 

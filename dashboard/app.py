@@ -24,43 +24,24 @@ import datetime
 import numpy as np
 import pandas as pd
 import streamlit as st
-import plotly.graph_objects as go
-
-try:
-    import folium
-    from streamlit_folium import st_folium
-    FOLIUM_AVAILABLE = True
-except ImportError:
-    FOLIUM_AVAILABLE = False
 
 from config.settings import (
     CURRENT_YEAR,
-    PSI_THRESHOLD_HIGH,
-    PSI_THRESHOLD_LOW,
-    PROCESSED_DIR,
     GRAIN_BELT_REGIONS,
     TARGET_CROPS,
 )
-from modules.gis_engine import compute_district_choropleth_geojson
-from modules.elevator_logistics import (
-    calculate_dynamic_silo_loads,
-    GrainLogisticsRouter,
-    calculate_price_transmission_chain,
-)
 from dashboard.space_segment_tab import render_space_segment_tab
-from dashboard.common import PLOTLY_THEME, psi_color, TACTICAL_MAP_TILES, TACTICAL_MAP_ATTR
+from dashboard.agroadvisor_tab import render_agroadvisor_tab
 from dashboard.data_access import load_data, get_demo_data, region_frame
 from dashboard.components import render_ai_summary
 from dashboard.tabs.contagion import render_contagion_tab
 from dashboard.tabs.backtest import render_backtest_tab
+from dashboard.tabs.phenomap import render_phenomap_tab
+from dashboard.tabs.silogrid import render_silogrid_tab
 from dashboard.tabs.hydrorisk import render_hydrorisk_tab
 from dashboard.tabs.vulnerability import render_vulnerability_tab
 from dashboard.reporting import generate_excel_report, generate_markdown_report
 
-@st.cache_resource
-def _build_router() -> GrainLogisticsRouter:
-    """Кэшированная инициализация логистического роутера (строится один раз)."""
-    return GrainLogisticsRouter()
 
 # ─────────────────────────────────────────────
 # Streamlit конфигурациясы
@@ -961,248 +942,23 @@ if using_demo:
 # ══════════════════════════════════════════════
 
 with tab1:
-    if lang == "kk":
-        st.markdown("## 🌱 PhenoShift Index — Фенологиялық мониторинг")
-        st.markdown(
-            "Ағымдағы өсімдік вегетациясының 10 жылдық климаттық қалыптан (нормадан) ауытқуы. "
-            "Қызыл аймақтар = ресми статистика жарияланғанға дейін 45–90 күн бұрын өнімге төнген қатерді білдіреді."
-        )
-        st.info("📡 **100% Барлық ауа райына төзімді мониторинг**: Sentinel-2 оптикалық деректері **Sentinel-1 (SAR)** радарлық суреттерімен толықтырылады. Радиотолқындар бұлтты кедергісіз тесіп өтіп, топырақтың кедір-бұдырлығы мен ылғалдылығын дәл өлшейді және жылдың 365 күнінде деректердің үздіксіздігіне кепілдік береді.", icon="🛰️")
-        st.caption("ℹ️ Бұл жердегі PhenoShift — NDVI қалыптан ауытқуы. PSI_radar = σ°VH/(σ°VV+σ°VH) — бөлек радарлық индекс, «Ғарыштық сегмент» бөлімінде.")
-    else:
-        st.markdown("## 🌱 PhenoShift Index — Фенологический мониторинг")
-        st.markdown(
-            "Отклонение текущей вегетации от 10-летней климатической нормы. "
-            "Красные зоны = угроза урожаю за 45–90 дней до официальной статистики."
-        )
-        st.info("📡 **100% Всепогодный мониторинг**: Оптические данные Sentinel-2 дополняются радарными снимками **Sentinel-1 (SAR)**. Радиоволны пробивают облака, измеряя шершавость и влажность почвы, гарантируя непрерывность данных 365 дней в году.", icon="🛰️")
-        st.caption("ℹ️ PhenoShift здесь — аномалия NDVI. PSI_radar = σ°VH/(σ°VV+σ°VH) — отдельный радарный индекс в блоке «Космический сегмент».")
-
-    col_a, col_b = st.columns([3, 2])
-
-    with col_a:
-        fig_ndvi = go.Figure()
-
-        norm_corridor_name = "Климаттық қалып ±σ (2015–2023)" if lang == "kk" else "Норма ±σ (2015–2023)"
-        norm_mean_name = "Климаттық қалып (μ)" if lang == "kk" else "Норма (μ)"
-        cur_year_ndvi_name = f"NDVI {selected_year}"
-        today_annotation = f"📍 Бүгін (DOY {datetime.datetime.now().timetuple().tm_yday})" if lang == "kk" else f"📍 Сегодня (DOY {datetime.datetime.now().timetuple().tm_yday})"
-
-        if df_norm is not None and "doy" in df_norm.columns:
-            fig_ndvi.add_trace(go.Scatter(
-                x=df_norm["doy"],
-                y=df_norm["ndvi_upper"],
-                name="",
-                fill=None,
-                line=dict(color="rgba(64,196,255,0)", width=0),
-                showlegend=False,
-            ))
-            fig_ndvi.add_trace(go.Scatter(
-                x=df_norm["doy"],
-                y=df_norm["ndvi_lower"],
-                name=norm_corridor_name,
-                fill="tonexty",
-                fillcolor="rgba(64,196,255,0.12)",
-                line=dict(color="rgba(64,196,255,0)", width=0),
-            ))
-            fig_ndvi.add_trace(go.Scatter(
-                x=df_norm["doy"],
-                y=df_norm["ndvi_mean"],
-                name=norm_mean_name,
-                line=dict(color="#00E5FF", width=2.5, dash="dot", shape="spline"),
-            ))
-
-        # Таңдалған жылдың NDVI қисығы (Тарихи деректерден немесе модельдеу)
-        df_year_plot = pd.DataFrame()
-        if df_ndvi_baseline is not None and "year" in df_ndvi_baseline.columns and selected_year in df_ndvi_baseline["year"].values:
-            df_year_plot = df_ndvi_baseline[df_ndvi_baseline["year"] == selected_year].sort_values("doy").groupby("doy")["ndvi"].mean().reset_index()
-        else:
-            p_ts_ndvi = PROCESSED_DIR / "ndvi_timeseries.parquet"
-            if p_ts_ndvi.exists():
-                try:
-                    df_ts_all = pd.read_parquet(p_ts_ndvi)
-                    if "year" in df_ts_all.columns and selected_year in df_ts_all["year"].values:
-                        df_year_plot = df_ts_all[df_ts_all["year"] == selected_year].sort_values("doy").groupby("doy")["ndvi"].mean().reset_index()
-                except Exception:
-                    pass
-
-        if df_year_plot.empty and df_ndvi_cur is not None and "doy" in df_ndvi_cur.columns:
-            df_year_plot = df_ndvi_cur.copy()
-            if not regional_data_available:
-                if selected_year == 2021:
-                    df_year_plot["ndvi"] = np.clip(df_year_plot["ndvi"] * 0.70 - 0.03, 0.05, 0.9)
-                elif selected_year == 2023:
-                    df_year_plot["ndvi"] = np.clip(df_year_plot["ndvi"] * 0.80 - 0.02, 0.05, 0.9)
-                elif selected_year in {2017, 2022, 2024}:
-                    df_year_plot["ndvi"] = np.clip(df_year_plot["ndvi"] * 1.15 + 0.02, 0.05, 0.9)
-
-        if not df_year_plot.empty and "doy" in df_year_plot.columns:
-            trace_color = "#FF3D71" if selected_year in DROUGHT_YEARS else ("#00E676" if selected_year in {2017, 2022, 2024} else "#FFB300")
-            fig_ndvi.add_trace(go.Scatter(
-                x=df_year_plot["doy"],
-                y=df_year_plot["ndvi"],
-                name=cur_year_ndvi_name,
-                line=dict(color=trace_color, width=3, shape="spline"),
-                mode="lines",
-            ))
-
-        now_doy = datetime.datetime.now().timetuple().tm_yday
-        fig_ndvi.add_vline(
-            x=now_doy, line_dash="dash",
-            line_color="#00E676",
-            annotation_text=today_annotation,
-            annotation_font_color="#00E676",
-        )
-
-        chart_title = (
-            f"NDVI {selected_year} vs Климаттық қалып — {selected_region}"
-            if lang == "kk" else
-            f"NDVI {selected_year} vs Климатическая норма — {selected_region}"
-        )
-        xaxis_lbl = "Жыл күні (DOY)" if lang == "kk" else "День года (DOY)"
-
-        fig_ndvi.update_layout(
-            title=chart_title,
-            xaxis_title=xaxis_lbl,
-            yaxis_title="NDVI",
-            height=380,
-            **PLOTLY_THEME,
-        )
-        st.plotly_chart(fig_ndvi, width='stretch')
-
-    with col_b:
-        fig_psi_bar = go.Figure()
-        psi_plot = df_psi.copy()
-        psi_plot = psi_plot[psi_plot["psi"].notna()]
-
-        colors = [psi_color(v) for v in psi_plot["psi"].tolist()]
-        bar_opacities = [1.0 if y == selected_year else 0.7 for y in psi_plot["year"].tolist()]
-
-        fig_psi_bar.add_trace(go.Bar(
-            x=psi_plot["year"],
-            y=psi_plot["psi"],
-            marker_color=colors,
-            marker_opacity=bar_opacities,
-            text=[f"{v:+.2f}" for v in psi_plot["psi"]],
-            textposition="outside",
-            name="PSI",
-        ))
-
-        high_text = "Озу" if lang == "kk" else "Опережение"
-        low_text = "Кешігу" if lang == "kk" else "Отставание"
-        bar_title = f"Жылдар бойынша PhenoShift Index (таңдалған: {selected_year})" if lang == "kk" else f"PhenoShift Index по годам (выбран: {selected_year})"
-        xaxis_year = "Жыл" if lang == "kk" else "Год"
-
-        fig_psi_bar.add_hline(y=PSI_THRESHOLD_HIGH, line_dash="dash", line_color="#FF9500", annotation_text=high_text)
-        fig_psi_bar.add_hline(y=PSI_THRESHOLD_LOW, line_dash="dash", line_color="#FF3B30", annotation_text=low_text)
-        fig_psi_bar.add_hline(y=0, line_color="rgba(255,255,255,0.2)")
-
-        fig_psi_bar.update_layout(
-            title=bar_title,
-            xaxis_title=xaxis_year,
-            yaxis_title="PSI",
-            height=380,
-            showlegend=False,
-            **PLOTLY_THEME,
-        )
-        st.plotly_chart(fig_psi_bar, width='stretch')
-
-    # NDVI-аномалияларының картасы
-    st.markdown("### 🗺️ NDVI-аномалияларының географиялық картасы" if lang == "kk" else "### 🗺️ Географическая карта NDVI-аномалий")
-
-    if FOLIUM_AVAILABLE:
-        reg_center = selected_reg_info["center"]
-        reg_zoom = selected_reg_info["zoom"]
-        m = folium.Map(
-            location=reg_center,
-            zoom_start=reg_zoom,
-            tiles=TACTICAL_MAP_TILES,
-            attr=TACTICAL_MAP_ATTR,
-        )
-
-        # ─── Choropleth GeoJSON Layer (Phase 4: Реактивная ГИС-карта) ───
-        active_shock_factor = shock_factor if 'shock_factor' in locals() else 0.0
-        geojson_data = compute_district_choropleth_geojson(
-            region_id=selected_region_key,
-            lang=lang,
-            current_psi=current_psi,
-            crop_kc=crop_kc,
-            crop_tolerance=selected_crop_info.get("drought_tolerance_score", 3.5),
-            crop_name=crop_name,
-            shock_factor=active_shock_factor,
-        )
-
-        def style_fn(feat):
-            fill_c = feat["properties"]["fill_color"]
-            return {
-                "fillColor": fill_c,
-                "color": fill_c,
-                "weight": 2.5,
-                "fillOpacity": 0.38,
-            }
-
-        def highlight_fn(feat):
-            return {
-                "fillColor": feat["properties"]["fill_color"],
-                "color": "#ffffff",
-                "weight": 3.5,
-                "fillOpacity": 0.65,
-            }
-
-        folium.GeoJson(
-            geojson_data,
-            style_function=style_fn,
-            highlight_function=highlight_fn,
-            tooltip=folium.GeoJsonTooltip(
-                fields=["name", "risk_label", "psi", "available_moisture_pct"],
-                aliases=[
-                    "Аудан / Район:" if lang == "kk" else "Район:",
-                    "Тәуекел / Риск:" if lang == "kk" else "Статус риска:",
-                    "PSI:" if lang == "kk" else "Индекс PSI:",
-                    "Ылғал қоры / Влага:" if lang == "kk" else "Влага в почве:",
-                ],
-                style="background-color: rgba(13, 27, 42, 0.95); color: white; font-size: 12px; padding: 8px; border-radius: 6px; border: 1px solid #40c4ff;",
-            ),
-            popup=folium.GeoJsonPopup(
-                fields=["tooltip_html"],
-                labels=False,
-            ),
-        ).add_to(m)
-
-        # Маркеры центров районов с плашками статуса
-        for feat in geojson_data["features"]:
-            props = feat["properties"]
-            coords = feat["geometry"]["coordinates"][0]
-            c_lon = sum(p[0] for p in coords) / len(coords)
-            c_lat = sum(p[1] for p in coords) / len(coords)
-            color = props["fill_color"]
-            folium.map.Marker(
-                [c_lat, c_lon],
-                icon=folium.DivIcon(
-                    html=f'''<div style="color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; background: rgba(10, 15, 30, 0.9); padding: 3px 8px; border-radius: 4px; border: 1.5px solid {color}; box-shadow: 0 2px 6px rgba(0,0,0,0.7); display: inline-block;">{props["name"]} (R={props["risk_score"]:.0f})</div>''',
-                    icon_size=(100, 20),
-                    icon_anchor=(50, 10),
-                ),
-            ).add_to(m)
-
-        col_map, col_legend = st.columns([3, 1])
-        with col_map:
-            st_folium(m, height=430, returned_objects=[], use_container_width=True)
-        with col_legend:
-            st.markdown("#### 🗺️ " + ("Аудандар мониторингі" if lang == "kk" else "Мониторинг районов"))
-            for feat in geojson_data["features"]:
-                p = feat["properties"]
-                emoji = "🔴" if p["risk_level"] == "HIGH" else ("🟡" if p["risk_level"] == "MEDIUM" else "🟢")
-                st.markdown(f"**{emoji} {p['name']}**")
-                st.caption(f"{p['arable_ha'] // 1000:,}k га | PSI: `{p['psi']:+.2f}` | R: `{p['risk_score']:.0f}`")
-            
-            st.divider()
-            if lang == "kk":
-                st.caption("Кез келген ауданды басып, кеңейтілген агрономиялық диагноз бен ХПП қашықтығын көріңіз.")
-            else:
-                st.caption("Кликните на любой район для детальной агрономической справки и плеча до ХПП.")
-    else:
-        st.warning("Интерактивті карта үшін `folium` және `streamlit-folium` кітапханаларын орнатыңыз" if lang == "kk" else "Установи `folium` и `streamlit-folium` для интерактивной карты")
+    render_phenomap_tab(
+        lang=lang,
+        selected_year=selected_year,
+        selected_region=selected_region,
+        selected_region_key=selected_region_key,
+        selected_reg_info=selected_reg_info,
+        df_norm=df_norm,
+        df_ndvi_baseline=df_ndvi_baseline,
+        df_ndvi_cur=df_ndvi_cur,
+        regional_data_available=regional_data_available,
+        df_psi=df_psi,
+        current_psi=current_psi,
+        crop_kc=crop_kc,
+        crop_name=crop_name,
+        selected_crop_info=selected_crop_info,
+        shock_factor=shock_factor if shock_ili_smai < 0 else 0.0,
+    )
 
 
 with tab2:
@@ -1214,378 +970,14 @@ with tab2:
 # ══════════════════════════════════════════════
 
 with tab3:
-    if lang == "kk":
-        st.markdown("## 🏗️ SiloSentry — Элеваторлық логистикалық арбитраж (207 ХПП)")
-        st.markdown(
-            "Қазақстанның астық белдеуіндегі **207 астық қабылдау кәсіпорнының** (ХПП) жүктелу мониторингі. "
-            "Нақты уақытта: толымдылық, дефицит аудандары, астық ағынын қайта бағыттау маршруттары (ҚТЖ / автожол) "
-            "және астық→ ұн→ нан бойынша баға берілу тізбегі."
-        )
-    else:
-        st.markdown("## 🏗️ SiloSentry — Логистический арбитраж (207 ХПП Зернового пояса)")
-        st.markdown(
-            "Мониторинг **207 хлебоприемных предприятий** (ХПП) четырёх зерновых областей. "
-            "Загрузка, дефицитные районы, маршруты переброски зерна (КТЖ / автотранспорт) "
-            "и эконометрическая цепочка передачи цен зерно→мука→хлеб."
-        )
-
-    st.caption(
-        "ℹ️ 207 ХПП — реестр + модель загрузки. Capacity/fill/status не являются live-телеметрией; "
-        "OSM/Shadow-аналитика обновляется отдельным pipeline."
-        if lang != "kk" else
-        "ℹ️ 207 ХПП — тізілім + жүктелу моделі. Capacity/fill/status — live-телеметрия емес; "
-        "OSM/Shadow талдауы бөлек pipeline арқылы жаңартылады."
-    )
-
-    # ─── Phase 5: Загрузка 207 ХПП с динамическим стрессом (Step 5.1) ────
-    _silo_region_filter = selected_region_key if selected_region_key != "all" else None
-    df_207 = calculate_dynamic_silo_loads(
-        region_filter=_silo_region_filter,
+    render_silogrid_tab(
+        lang=lang,
+        selected_region_key=selected_region_key,
+        selected_reg_info=selected_reg_info,
         shock_factor=shock_factor if shock_ili_smai < 0 else 0.0,
+        shock_ili_smai=shock_ili_smai,
         crop_sensitivity=crop_sensitivity,
     )
-
-    # ─── Метрики-карточки: сводка по 207 ХПП ─────────────────────────────
-    total_cap = int(df_207["capacity_t"].sum())
-    total_stored = int(df_207["stored_grain_t"].sum())
-    total_free = int(df_207["free_capacity_t"].sum())
-    n_full = (df_207["status_code"] == "FULL").sum()
-    n_optimal = (df_207["status_code"] == "OPTIMAL").sum()
-    n_deficit = (df_207["status_code"] == "DEFICIT").sum()
-    avg_fill = df_207["current_fill_pct"].mean()
-    n_rail = df_207["railway_access"].sum()
-
-    mc1, mc2, mc3, mc4 = st.columns(4)
-    with mc1:
-        st.metric(
-            "🏗️ " + ("ХПП саны" if lang == "kk" else "ХПП всего"),
-            f"{len(df_207)}",
-            f"🟢{n_full} 🟡{n_optimal} 🔴{n_deficit}"
-        )
-    with mc2:
-        st.metric(
-            "📦 " + ("Жалпы сыйымдылық" if lang == "kk" else "Общая вместимость"),
-            f"{total_cap/1e6:.2f} млн т",
-            f"{avg_fill:.0f}% " + ("толымды" if lang == "kk" else "заполнено")
-        )
-    with mc3:
-        st.metric(
-            "🌾 " + ("Сақталған астық" if lang == "kk" else "Хранится зерна"),
-            f"{total_stored/1e3:.0f} тыс. т",
-            f"{total_free/1e3:.0f} тыс. т " + ("бос" if lang == "kk" else "свободно")
-        )
-    with mc4:
-        st.metric(
-            "🚂 " + ("Теміржол қолжетімділігі" if lang == "kk" else "Ж/д доступ"),
-            f"{n_rail} ХПП",
-            f"{n_rail/len(df_207)*100:.0f}% " + ("қамту" if lang == "kk" else "покрытие")
-        )
-
-    # ─── What-If баннер ───────────────────────────────────────────────────
-    if shock_ili_smai < 0:
-        drop_pct_display = int(shock_factor * crop_sensitivity * 45)
-        st.warning(
-            f"⚡ **What-If (Step 5.1):** "
-            + (f"Құрғақшылық болжамы — элеваторлардың орташа толымдылығы **-{drop_pct_display}%** төмендеді. "
-               f"🔴 Тапшылық ХПП: **{n_deficit} бірлік**."
-               if lang == "kk" else
-               f"Прогноз засухи — заполненность ХПП снижена в среднем на **-{drop_pct_display}%**. "
-               f"🔴 В дефиците: **{n_deficit} ХПП**."),
-            icon="🌡️"
-        )
-
-    st.divider()
-
-    # ═══ ВЕРХНИЙ БЛОК: карта 207 ХПП + таблица-лидерборд ════════════════
-    col_map3, col_tbl3 = st.columns([3, 2])
-
-    with col_map3:
-        if lang == "kk":
-            st.markdown("#### 🗺️ 207 ХПП-ның интерактивті картасы")
-        else:
-            st.markdown("#### 🗺️ Интерактивная карта 207 ХПП")
-
-        if FOLIUM_AVAILABLE:
-            # Центр карты — выбранный регион или весь зерновой пояс
-            map_center = selected_reg_info["center"] if selected_region_key != "all" else [52.5, 68.5]
-            map_zoom = 7 if selected_region_key != "all" else 5
-
-            m_silos = folium.Map(
-                location=map_center,
-                zoom_start=map_zoom,
-                tiles=TACTICAL_MAP_TILES,
-                attr=TACTICAL_MAP_ATTR,
-            )
-
-            for _, row in df_207.iterrows():
-                fill_val = float(row.get("current_fill_pct", 50.0))
-                fill_str = f"{fill_val:.0f}%"
-                color = str(row.get("color_hex", "#FF9500"))
-                cap_t = int(row.get("capacity_t", 0))
-                stored_t = int(row.get("stored_grain_t", 0))
-                free_t = int(row.get("free_capacity_t", 0))
-                rail_icon = "🚂" if row.get("railway_access") else "🚛"
-                elev_type = str(row.get("type", ""))
-
-                if lang == "kk":
-                    popup_html = (
-                        f"<div style='min-width:220px;font-family:sans-serif'>"
-                        f"<b style='font-size:13px'>{row['name']}</b><br>"
-                        f"<hr style='margin:4px 0'>"
-                        f"📍 <b>{row.get('region_name_kk','')}</b><br>"
-                        f"📦 Сыйымдылық: <b>{cap_t:,} т</b><br>"
-                        f"🌾 Сақталған: <b>{stored_t:,} т</b><br>"
-                        f"🔓 Бос: <b>{free_t:,} т</b><br>"
-                        f"📊 Толымдылық: <b style='color:{color}'>{fill_str}</b><br>"
-                        f"{rail_icon} {elev_type}"
-                        f"</div>"
-                    )
-                else:
-                    popup_html = (
-                        f"<div style='min-width:220px;font-family:sans-serif'>"
-                        f"<b style='font-size:13px'>{row['name']}</b><br>"
-                        f"<hr style='margin:4px 0'>"
-                        f"📍 <b>{row.get('region_name_ru','')}</b><br>"
-                        f"📦 Вместимость: <b>{cap_t:,} т</b><br>"
-                        f"🌾 Хранится: <b>{stored_t:,} т</b><br>"
-                        f"🔓 Свободно: <b>{free_t:,} т</b><br>"
-                        f"📊 Загрузка: <b style='color:{color}'>{fill_str}</b><br>"
-                        f"{rail_icon} {elev_type}"
-                        f"</div>"
-                    )
-
-                # Размер маркера — пропорционален вместимости ХПП
-                r = max(5, min(18, cap_t / 12000))
-
-                folium.CircleMarker(
-                    location=[row["lat"], row["lon"]],
-                    radius=r,
-                    color=color,
-                    fill=True,
-                    fill_color=color,
-                    fill_opacity=0.80,
-                    weight=1.5,
-                    popup=folium.Popup(popup_html, max_width=260),
-                    tooltip=f"{row['name']} — {fill_str}",
-                ).add_to(m_silos)
-
-            st_folium(m_silos, height=430, returned_objects=[], use_container_width=True)
-        else:
-            # Fallback: Plotly scatter
-            color_map = {"FULL": "#34C759", "OPTIMAL": "#FF9500", "DEFICIT": "#FF3B30"}
-            df_207["_color"] = df_207["status_code"].map(color_map).fillna("#888")
-            fig_map = px.scatter(
-                df_207, x="lon", y="lat",
-                size="capacity_t", color="status_code",
-                color_discrete_map={"FULL": "#34C759", "OPTIMAL": "#FF9500", "DEFICIT": "#FF3B30"},
-                hover_name="name",
-                hover_data={"current_fill_pct": ":.1f", "capacity_t": ":,"},
-                height=430,
-                title="207 ХПП Зернового пояса"
-            )
-            fig_map.update_layout(**PLOTLY_THEME)
-            st.plotly_chart(fig_map, width='stretch')
-
-    with col_tbl3:
-        if lang == "kk":
-            st.markdown("#### 📋 ХПП рейтингі (ең жоғары тәуекел)")
-        else:
-            st.markdown("#### 📋 Топ ХПП по риску")
-
-        # Лидерборд: сначала DEFICIT, потом FULL (переполненные тоже проблема)
-        df_sorted = df_207.sort_values(["current_fill_pct"], ascending=True).head(12)
-        for _, row in df_sorted.iterrows():
-            fill_val = float(row["current_fill_pct"])
-            status_lbl = str(row.get("status_label", ""))
-            rail_icon = "🚂" if row.get("railway_access") else "🚛"
-            cap_t = int(row.get("capacity_t", 0))
-            free_t = int(row.get("free_capacity_t", 0))
-
-            st.markdown(f"**{status_lbl[:2]} {row['name']}** {rail_icon}")
-            st.progress(min(1.0, max(0.0, fill_val / 100.0)))
-            if lang == "kk":
-                st.caption(f"{fill_val:.0f}% толымды · {cap_t:,} т сыйымдылық · {free_t:,} т бос")
-            else:
-                st.caption(f"{fill_val:.0f}% загружен · {cap_t:,} т вместимость · {free_t:,} т свободно")
-
-    st.divider()
-
-    # ═══ НИЖНИЙ БЛОК: Rerouting (5.2) + Price Chain (5.3) ═══════════════
-    col_rr, col_pc = st.columns(2)
-
-    # ─── Step 5.2: Rerouting ─────────────────────────────────────────────
-    with col_rr:
-        if lang == "kk":
-            st.markdown("#### 🔀 Астық ағынын қайта бағыттау (Step 5.2)")
-            st.markdown(
-                "Дефицит немесе өте жоғары толымдылық анықталған жағдайда жүйе "
-                "NetworkX (Дейкстра алгоритмі) арқылы **баламалы ХПП-ға оңтайлы маршрутты** "
-                "автоматты түрде есептейді."
-            )
-        else:
-            st.markdown("#### 🔀 Перенаправление зернопотоков (Step 5.2)")
-            st.markdown(
-                "При обнаружении дефицитного или переполненного ХПП система автоматически "
-                "рассчитывает **оптимальный маршрут переброски зерна** (алгоритм Дейкстры, NetworkX)."
-            )
-
-        # Выбор исходного ХПП
-        deficit_silos = df_207[df_207["status_code"] == "DEFICIT"]
-        if deficit_silos.empty:
-            deficit_silos = df_207.head(5)
-
-        rr_options = deficit_silos["name"].tolist()
-        rr_sel = st.selectbox(
-            "🔴 " + ("Шығу ХПП (тапшылық)" if lang == "kk" else "Исходный ХПП (дефицит)"),
-            options=rr_options,
-            key="rr_source"
-        )
-        rr_volume = st.slider(
-            "📦 " + ("Тасымалданатын астық, тыс. т" if lang == "kk" else "Объём переброски, тыс. т"),
-            min_value=5, max_value=100, value=25, step=5, key="rr_volume"
-        ) * 1000
-
-        if st.button("🚂 " + ("Оңтайлы маршрутты есептеу" if lang == "kk" else "Рассчитать маршрут"), key="btn_reroute"):
-            with st.spinner("NetworkX…"):
-                try:
-                    router = _build_router()
-                    source_id_sel = deficit_silos[deficit_silos["name"] == rr_sel]["id"].values[0]
-                    rr_result = router.solve_rerouting(
-                        source_id=source_id_sel,
-                        volume_tons=rr_volume,
-                        df_current_loads=df_207
-                    )
-                    st.session_state["rr_result"] = rr_result
-                except Exception as e:
-                    st.error(f"Маршруттау қатесі: {e}" if lang == "kk" else f"Ошибка маршрутизации: {e}")
-
-        if "rr_result" in st.session_state:
-            rr = st.session_state["rr_result"]
-            st.success(
-                f"✅ **{rr['source_name']}** → **{rr['target_name']}**"
-            )
-            r1, r2 = st.columns(2)
-            with r1:
-                st.metric("📏 " + ("Қашықтық" if lang == "kk" else "Расстояние"), f"{rr['distance_km']:.0f} км")
-                st.metric("🚂 " + ("Вагон (ҚТЖ)" if lang == "kk" else "Вагоны КТЖ"), f"{rr['wagons_required']} шт.")
-                st.metric("🚛 " + ("Автозерновоз" if lang == "kk" else "Автозерновозы"), f"{rr['trucks_required']} шт.")
-            with r2:
-                st.metric("💰 " + ("ҚТЖ тарифі" if lang == "kk" else "Тариф КТЖ"),
-                          f"{rr['cost_rail_kzt']/1e6:.1f} млн ₸",
-                          f"-{rr['savings_usd']:,.0f} USD " + ("үнемдеу" if lang == "kk" else "экономия"))
-                st.metric("🌿 CO₂ " + ("үнемдеу" if lang == "kk" else "экономия"),
-                          f"{rr['co2_saved_t']:.1f} т CO₂")
-            if FOLIUM_AVAILABLE:
-                m_rr = folium.Map(
-                    location=rr["source_coords"],
-                    zoom_start=6,
-                    tiles=TACTICAL_MAP_TILES,
-                    attr=TACTICAL_MAP_ATTR,
-                )
-                folium.Marker(rr["source_coords"], popup=rr["source_name"],
-                              icon=folium.Icon(color="red", icon="home")).add_to(m_rr)
-                folium.Marker(rr["target_coords"], popup=rr["target_name"],
-                              icon=folium.Icon(color="green", icon="ok-sign")).add_to(m_rr)
-                folium.PolyLine(
-                    rr["path_coords"], color="#00E5FF",
-                    weight=4, opacity=0.9, tooltip=f"{rr['distance_km']:.0f} км"
-                ).add_to(m_rr)
-                st_folium(m_rr, height=280, returned_objects=[], use_container_width=True)
-
-    # ─── Step 5.3: Price Transmission Chain ──────────────────────────────
-    with col_pc:
-        if lang == "kk":
-            st.markdown("#### 💸 Баға берілу тізбегі (Step 5.3)")
-            st.markdown(
-                "**Granger Pass-Through** эластичтілік коэффициенттері негізінде: "
-                "Өнімділіктің құлдырауы → Бидай → Ұн → Нан."
-            )
-        else:
-            st.markdown("#### 💸 Цепочка передачи цен (Step 5.3)")
-            st.markdown(
-                "На основе коэффициентов эластичности **Granger Pass-Through**: "
-                "падение урожайности → пшеница → мука → хлеб."
-            )
-
-        pc_shock = st.slider(
-            "📉 " + ("Өнімділіктің болжамды құлдырауы, %" if lang == "kk" else "Прогнозный шок урожайности, %"),
-            min_value=-50, max_value=0,
-            value=int(-shock_factor * 100) if shock_ili_smai < 0 else 0,
-            step=5, key="pc_shock"
-        )
-
-        pc = calculate_price_transmission_chain(yield_shock_pct=float(pc_shock))
-
-        # Уровень риска
-        tier_color = {"HIGH": "🔴", "MEDIUM": "🟡", "LOW": "🟢"}[pc["risk_tier"]]
-        st.markdown(
-            f"{tier_color} **CPI Pressure Score: {pc['cpi_pressure_score']:.0f}/100** "
-            f"— {'HIGH' if lang != 'kk' else 'ЖОҒАРЫ'}" if pc["risk_tier"] == "HIGH" else
-            (f"{tier_color} **CPI Pressure Score: {pc['cpi_pressure_score']:.0f}/100** "
-             f"— {'MEDIUM' if lang != 'kk' else 'ОРТАША'}" if pc["risk_tier"] == "MEDIUM" else
-             f"{tier_color} **CPI Pressure Score: {pc['cpi_pressure_score']:.0f}/100** "
-             f"— {'LOW' if lang != 'kk' else 'ТӨМЕН'}")
-        )
-
-        # Метрики цен
-        p1, p2, p3 = st.columns(3)
-        with p1:
-            st.metric(
-                "🌾 " + ("Бидай" if lang == "kk" else "Пшеница"),
-                f"{pc['wheat_price_projected']:,.0f} ₸/т",
-                f"+{pc['wheat_jump_pct']:.1f}%" if pc_shock < 0 else "0%",
-                delta_color="inverse"
-            )
-        with p2:
-            st.metric(
-                "🏭 " + ("Ұн" if lang == "kk" else "Мука"),
-                f"{pc['flour_price_projected']:.0f} ₸/кг",
-                f"+{pc['flour_jump_pct']:.1f}%" if pc_shock < 0 else "0%",
-                delta_color="inverse"
-            )
-        with p3:
-            st.metric(
-                "🍞 " + ("Нан" if lang == "kk" else "Хлеб"),
-                f"{pc['bread_price_projected']:.0f} ₸/" + ("дана" if lang == "kk" else "бул."),
-                f"+{pc['bread_jump_pct']:.1f}%" if pc_shock < 0 else "0%",
-                delta_color="inverse"
-            )
-
-        # График временной траектории цен
-        fig_pc = go.Figure()
-        fig_pc.add_trace(go.Scatter(
-            x=pc["timeline_days"], y=pc["wheat_curve"],
-            name="🌾 " + ("Бидай (₸/т÷1000)" if lang == "kk" else "Пшеница (₸/т÷1000)"),
-            line=dict(color="#00E5FF", width=2.5, shape="spline"),
-            mode="lines",
-        ))
-        fig_pc.add_trace(go.Scatter(
-            x=pc["timeline_days"], y=[v * 1000 for v in pc["flour_curve"]],
-            name="🏭 " + ("Ұн (₸/кг×1000)" if lang == "kk" else "Мука (₸/кг×1000)"),
-            line=dict(color="#FFB300", width=2, dash="dot", shape="spline"),
-            mode="lines",
-        ))
-        fig_pc.add_trace(go.Scatter(
-            x=pc["timeline_days"], y=[v * 1000 for v in pc["bread_curve"]],
-            name="🍞 " + ("Нан (₸/дана×1000)" if lang == "kk" else "Хлеб (₸/бул.×1000)"),
-            line=dict(color="#FF3D71", width=2, dash="dash", shape="spline"),
-            mode="lines",
-        ))
-        fig_pc.update_layout(
-            **PLOTLY_THEME,
-            height=250,
-            margin=dict(t=10, l=0, r=0, b=30),
-            xaxis_title="Күн / День",
-            yaxis_title="₸ (масштабталған / нормир.)",
-            legend=dict(orientation="h", y=-0.4, font=dict(size=10)),
-        )
-        st.plotly_chart(fig_pc, width='stretch')
-
-        # Рекомендация акимату
-        with st.expander("📋 " + ("Акиматқа ұсыным" if lang == "kk" else "Рекомендация для акимата")):
-            st.markdown(
-                pc["recommendation_kk"] if lang == "kk" else pc["recommendation_ru"]
-            )
 
 
 with tab4:
@@ -1681,17 +1073,7 @@ with col_rep2:
 # ══════════════════════════════════════════════
 
 with tab7:
-    try:
-        from dashboard.agroadvisor_tab import render_agroadvisor_tab
-    except ImportError:
-        try:
-            from agroadvisor_tab import render_agroadvisor_tab
-        except ImportError as e:
-            st.error(f"Қате: AgroAdvisor модулі табылмады: {e}" if lang == "kk" else f"Ошибка: Модуль AgroAdvisor не найден: {e}")
-            render_agroadvisor_tab = None
-
-    if render_agroadvisor_tab:
-        render_agroadvisor_tab(lang=lang)
+    render_agroadvisor_tab(lang=lang)
 
 with tab8, st.container(key="space_segment"):
     render_space_segment_tab(

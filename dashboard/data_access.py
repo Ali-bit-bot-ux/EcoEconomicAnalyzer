@@ -46,6 +46,18 @@ def load_data():
     return data
 
 
+@st.cache_data(ttl=300)
+def load_ndvi_timeseries():
+    """Legacy SKO NDVI archive used only when regional baseline lacks the selected year."""
+    path = PROCESSED_DIR / "ndvi_timeseries.parquet"
+    if not path.exists():
+        return None
+    try:
+        return pd.read_parquet(path)
+    except Exception:
+        return None
+
+
 def region_frame(frame, region_key: str):
     """Return one region's rows without mutating the cached source frame."""
     if frame is None or "region_id" not in frame.columns:
