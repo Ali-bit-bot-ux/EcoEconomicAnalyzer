@@ -9,6 +9,14 @@ from typing import Dict, List, Optional, Any
 
 DATASET_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dataset")
 
+# Evidence status of a practice or matrix entry (see docs/science/REFERENCE_AUDIT.md):
+#   literature - cited source supports the practice AND its effect number
+#   partial    - source supports the practice, but not this number or region
+#   unverified - no source; requires an agronomist's check
+EVIDENCE_VALUES = ("literature", "partial", "unverified")
+# How much of a reference was actually read when it was verified.
+ACCESS_VALUES = ("abstract", "full_text", "metadata_only")
+
 
 class DroughtDataset:
     def __init__(self, dataset_dir: str = DATASET_DIR):
@@ -43,10 +51,17 @@ class DroughtDataset:
         self.references = {item["id"]: item for item in refs_data}
 
     def validate_integrity(self) -> List[str]:
-        """Validates cross-references between matrix, practices, soils and crops."""
+        """Validates cross-references and the evidence rules of the dataset."""
         errors = []
-        
-        # Check matrix references
+
+        # References: must be traceable (doi or url) and declare how they were read
+        for rid, ref in self.references.items():
+            if not (ref.get("doi") or ref.get("url")):
+                errors.append(f"Reference {rid}: has neither doi or url.")
+            if ref.get("access") not in ACCESS_VALUES:
+                errors.append(f"Reference {rid}: access '{ref.get('access')}' not in {ACCESS_VALUES}.")
+
+        # Matrix: referential integrity, applicability and evidence value
         for item in self.matrix:
             m_id = item.get("id", "UNKNOWN")
             c_id = item.get("crop_id")
@@ -56,16 +71,28 @@ class DroughtDataset:
                 errors.append(f"Matrix {m_id}: crop_id '{c_id}' not found in crops.")
             if s_id not in self.soils:
                 errors.append(f"Matrix {m_id}: soil_id '{s_id}' not found in soils.")
+            if item.get("evidence") not in EVIDENCE_VALUES:
+                errors.append(f"Matrix {m_id}: evidence '{item.get('evidence')}' not in {EVIDENCE_VALUES}.")
 
             for pid in item.get("recommended_practice_ids", []):
-                if pid not in self.practices:
+                practice = self.practices.get(pid)
+                if practice is None:
                     errors.append(f"Matrix {m_id}: practice '{pid}' not found in practices.")
+                elif s_id in self.soils and s_id not in practice.get("soil_applicability", []):
+                    errors.append(
+                        f"Matrix {m_id}: practice '{pid}' is not applicable to soil '{s_id}'.")
 
-        # Check practice references to Gale/FAO citations
+        # Practices: references exist, evidence value allowed and backed by references
         for pid, practice in self.practices.items():
-            for ref_id in practice.get("gale_reference_ids", []):
+            ref_ids = practice.get("reference_ids", [])
+            for ref_id in ref_ids:
                 if ref_id not in self.references:
                     errors.append(f"Practice {pid}: reference '{ref_id}' not found in references.")
+            evidence = practice.get("evidence")
+            if evidence not in EVIDENCE_VALUES:
+                errors.append(f"Practice {pid}: evidence '{evidence}' not in {EVIDENCE_VALUES}.")
+            elif evidence in ("literature", "partial") and not ref_ids:
+                errors.append(f"Practice {pid}: evidence '{evidence}' requires at least one reference.")
 
         return errors
 

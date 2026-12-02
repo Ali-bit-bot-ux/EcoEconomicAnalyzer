@@ -2,7 +2,8 @@
 """
 AgroAdvisor component for AgriCascade Streamlit Dashboard.
 Connects the scientific Quareo Drought Dataset and AI Recommendation Engine
-(16 crops, 7 soils, 17 practices, scientific citations from Gale/FAO/ICARDA/КазНИИЗиР).
+(16 crops, 7 soils, 17 practices; every practice carries an evidence status and
+DOI-linked references verified in Crossref / publisher records, see docs/science/REFERENCE_AUDIT.md).
 Fully bilingual: every UI label and dataset value follows the selected `lang`.
 """
 
@@ -16,7 +17,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.dataset_loader import DroughtDataset
-from src.drought_advisor import DroughtAdvisor
+from src.drought_advisor import DroughtAdvisor, evidence_label
 
 
 @st.cache_resource
@@ -39,6 +40,27 @@ def _T(obj: dict, key: str, lang: str, default=""):
     return obj.get(key + "_ru", obj.get(key, default))
 
 
+_ACCESS_LABELS = {
+    "kk": {"abstract": "аннотация оқылды", "full_text": "толық мәтін оқылды",
+           "metadata_only": "тек метадеректер тексерілді"},
+    "ru": {"abstract": "прочитана аннотация", "full_text": "прочитан полный текст",
+           "metadata_only": "проверены только метаданные"},
+}
+_EVIDENCE_ICON = {"literature": "🟢", "partial": "🟡", "unverified": "🔴"}
+
+
+def _ref_link_md(ref: dict) -> str:
+    """Markdown link for a reference: DOI link when a DOI exists, otherwise the official URL."""
+    url = ref.get("link") or ref.get("url") or ""
+    if ref.get("doi") and url:
+        return f"[{ref['doi']}]({url})"
+    return f"[{url}]({url})" if url else ""
+
+
+def _evidence_badge(evidence: str, lang: str) -> str:
+    return f"{_EVIDENCE_ICON.get(evidence, '🔴')} {evidence_label(evidence, lang)}"
+
+
 def render_agroadvisor_tab(lang: str = "kk"):
     """Renders the comprehensive AgroAdvisor tab in Streamlit."""
     kk = (lang == "kk")
@@ -53,15 +75,15 @@ def render_agroadvisor_tab(lang: str = "kk"):
         st.markdown("## 🌾 Quareo AgroAdvisor — Агрономиялық шешімдер мен білім базасы")
         st.markdown(
             "Құрғақшылық жағдайында фермерлерге қолдау көрсететін ғылыми негізделген ұсынымдық жүйе. "
-            "**Gale OneFile: Agriculture**, **FAO Land and Water**, **ICARDA** және "
-            "**ҚазЕжӨҒЗИ (КазНИИЗиР)** зерттеулері негізінде жасақталған."
+            "Әр тәсілдің жанында дәлелділік мәртебесі көрсетілген; дереккөздер DOI арқылы "
+            "тексеріледі. Сандық бағалардың бір бөлігі сараптамалық және агроном тексеруін қажет етеді."
         )
     else:
         st.markdown("## 🌾 Quareo AgroAdvisor — Научно обоснованный датасет и система поддержки")
         st.markdown(
             "Рекомендательный ИИ-движок для поддержки фермерских хозяйств в условиях засухи и дефицита влаги. "
-            "Создан на базе исследований **Gale OneFile: Agriculture**, **FAO Land and Water**, "
-            "**ICARDA** и научных рекомендаций **КазНИИ земледелия и растениеводства**."
+            "Рядом с каждым приемом показан статус доказательности; источники проверяются по DOI. "
+            "Часть числовых оценок экспертная и требует проверки агрономом."
         )
 
     # Top KPI Metrics of the Dataset
@@ -84,14 +106,14 @@ def render_agroadvisor_tab(lang: str = "kk"):
         st.metric(
             label="🛡️ Агротехнологиялар" if kk else "🛡️ Агротехнологии",
             value=f"{len(ds.practices)} " + ("әдіс" if kk else "методов"),
-            delta="Су үнемдеу 30-70%" if kk else "Водосбережение 30-70%",
-            delta_color="normal"
+            delta="Дәлелділік мәртебесімен" if kk else "Со статусом доказательности",
+            delta_color="off"
         )
     with kpi4:
         st.metric(
             label="📚 Ғылыми мақалалар" if kk else "📚 Научные статьи",
             value=f"{len(ds.references)} " + ("дереккөз" if kk else "источников"),
-            delta="Gale OneFile / FAO / ICARDA",
+            delta="DOI арқылы тексерілген" if kk else "Проверены по DOI",
             delta_color="off"
         )
 
@@ -100,7 +122,7 @@ def render_agroadvisor_tab(lang: str = "kk"):
     # Sub-tabs within Tab 7
     subtab1_title = "🎯 Құрғақшылыққа қарсы кеңесші" if kk else "🎯 Интерактивный советник фермера"
     subtab2_title = "📂 Датасет каталогы" if kk else "📂 Каталог датасета (Таблицы)"
-    subtab3_title = "📖 Ғылыми дереккөздер (Gale & FAO)" if kk else "📖 Научные источники (Gale & FAO)"
+    subtab3_title = "📖 Ғылыми дереккөздер" if kk else "📖 Научные источники"
 
     subtab1, subtab2, subtab3 = st.tabs([subtab1_title, subtab2_title, subtab3_title])
 
@@ -216,8 +238,13 @@ def render_agroadvisor_tab(lang: str = "kk"):
                 f"{'Қабыршақтану қаупі' if kk else 'Риск корки'}: {s_prof.get('crust_formation_risk', '')}"
             )
         with card_col3:
-            st.markdown(f"**📊 {'Күтілетін нәтиже' if kk else 'Ожидаемый эффект'}:**")
+            st.markdown(
+                f"**📊 {'Күтілетін нәтиже (сараптамалық баға)' if kk else 'Ожидаемый эффект (экспертная оценка)'}:**")
             st.success(f"🛡️ {yield_effect}")
+            st.caption(
+                f"{'Сценарий дәлелділігі' if kk else 'Доказательность сценария'}: "
+                f"{_evidence_badge(roadmap.get('evidence', 'unverified'), lang)}. "
+                f"{roadmap.get('evidence_note', '')}")
 
         if roadmap.get("stage_warning"):
             st.warning(f"⚠️ {roadmap['stage_warning']}")
@@ -260,7 +287,16 @@ def render_agroadvisor_tab(lang: str = "kk"):
                 "low": "🟢 Низкие", "medium": "🟡 Средние", "high": "🔴 Высокие"}
             for p in detailed_practices:
                 water_eff = p.get("efficiency", "")
-                with st.expander(f"🔹 {p.get('name', '')} ({p.get('category', '')}) | 💧 {water_eff}"):
+                badge = _evidence_badge(p.get("evidence", "unverified"), lang)
+                with st.expander(
+                        f"🔹 {p.get('name', '')} ({p.get('category', '')}) | 💧 {water_eff} | {badge}"):
+                    st.markdown(f"**{'Дәлелділік' if kk else 'Доказательность'}:** {badge}. "
+                                f"{p.get('evidence_note', '')}")
+                    for ref in p.get("references", []):
+                        st.markdown(
+                            f"- {ref.get('authors', '')} ({ref.get('year', '')}). "
+                            f"*{ref.get('title', '')}*. {ref.get('journal_or_publisher', '')} "
+                            f"{_ref_link_md(ref)}")
                     st.markdown(f"**{'Реттеу' if kk else 'Регламент'}:** {p.get('protocol', '')}")
                     if p.get("limitations"):
                         st.markdown(f"**{'Шектеулер' if kk else 'Ограничения'}:** {p.get('limitations')}")
@@ -288,11 +324,20 @@ def render_agroadvisor_tab(lang: str = "kk"):
 
 ### 5. Ұсынылатын агротехнологиялар
 """ + "\n".join(
-                f"• **{p.get('name', '')}** ({p.get('category', '')}, 💧 {p.get('efficiency', '')}): {p.get('protocol', '')}"
+                f"• **{p.get('name', '')}** ({p.get('category', '')}, 💧 {p.get('efficiency', '')}) — "
+                f"{p.get('evidence_label', '')}: {p.get('protocol', '')}"
                 for p in detailed_practices) + f"""
 
 ---
-*Дереккөз: Gale OneFile: Agriculture, FAO Land & Water, ICARDA, ҚазЕжӨҒЗИ*
+*Сценарий дәлелділігі: {roadmap.get('evidence_label', '')}. {roadmap.get('evidence_note', '')}*
+
+### Дереккөздер
+""" + "\n".join(
+                f"- {c.get('authors', '')} ({c.get('year', '')}). {c.get('title', '')}. "
+                f"{c.get('journal_or_publisher', '')} {c.get('link', '')}"
+                for c in roadmap.get("academic_citations", [])) + """
+
+*Күтілетін тиімділік көрсеткіштері сараптамалық бағалар болып табылады; агроном тексеруін қажет етеді.*
 """
         else:
             md_export = f"""# Quareo Drought Advisor — Дорожная карта защиты урожая
@@ -313,11 +358,20 @@ def render_agroadvisor_tab(lang: str = "kk"):
 
 ### 5. Рекомендованные агротехнологии
 """ + "\n".join(
-                f"• **{p.get('name', '')}** ({p.get('category', '')}, 💧 {p.get('efficiency', '')}): {p.get('protocol', '')}"
-                for p in detailed_practices) + """
+                f"• **{p.get('name', '')}** ({p.get('category', '')}, 💧 {p.get('efficiency', '')}) — "
+                f"{p.get('evidence_label', '')}: {p.get('protocol', '')}"
+                for p in detailed_practices) + f"""
 
 ---
-*Источники: Gale OneFile: Agriculture, FAO Land & Water, ICARDA, КазНИИ земледелия и растениеводства*
+*Доказательность сценария: {roadmap.get('evidence_label', '')}. {roadmap.get('evidence_note', '')}*
+
+### Источники
+""" + "\n".join(
+                f"- {c.get('authors', '')} ({c.get('year', '')}). {c.get('title', '')}. "
+                f"{c.get('journal_or_publisher', '')} {c.get('link', '')}"
+                for c in roadmap.get("academic_citations", [])) + """
+
+*Ожидаемые показатели эффекта являются экспертными оценками; требуется проверка агрономом.*
 """
         st.download_button(
             label="📥 Жол картасын жүктеу (.md)" if kk else "📥 Скачать дорожную карту (.md)",
@@ -391,6 +445,7 @@ def render_agroadvisor_tab(lang: str = "kk"):
                     ("Су үнемдеу эффектісі" if kk else "Эффект водосбережения"): p.get("estimated_water_saving_percent", ""),
                     ("Горизонты" if kk else "Горизонт"): _T(p, "action_horizon", lang),
                     ("Затраттар" if kk else "Затраты"): p.get("cost_level", ""),
+                    ("Дәлелділік" if kk else "Доказательность"): evidence_label(p.get("evidence"), lang),
                     ("Реттеу" if kk else "Регламент"): _T(p, "implementation_protocol", lang),
                 })
             df_practices = pd.DataFrame(practices_list)
@@ -400,29 +455,36 @@ def render_agroadvisor_tab(lang: str = "kk"):
                                csv_practices, f"drought_practices_{lang}.csv", "text/csv", key="dl_csv_practices")
 
     # ──────────────────────────────────────────────────────────
-    # Sub-tab 3: Academic References (Gale & FAO)
+    # Sub-tab 3: Verified references
     # ──────────────────────────────────────────────────────────
     with subtab3:
         st.markdown(
-            "### 📚 Ғылыми негіздеме: Gale OneFile, FAO және ICARDA мақалалары" if kk
-            else "### 📚 Научная база: Рецензируемые публикации Gale, FAO и ICARDA")
+            "### 📚 Тексерілген ғылыми дереккөздер" if kk
+            else "### 📚 Проверенные научные источники")
+        st.caption(
+            "Әр дереккөз Crossref немесе баспа/FAO бетінде тексерілген; \"Дереккөзде оқылғаны\" жолында "
+            "тек аннотацияда немесе мәтінде көрінгені берілген. Практикалардың дәлелділік мәртебесі "
+            "осы дереккөздерге негізделген." if kk
+            else "Каждый источник проверен в Crossref или на странице издателя/FAO; в строке "
+                 "«Что прочитано в источнике» приведено только то, что видно в аннотации или тексте. "
+                 "Статусы доказательности практик опираются на эти источники.")
         for rid, ref in ds.references.items():
             title = ref.get("title", "")
             authors = ref.get("authors", "")
-            journal = ref.get("journal_or_publisher", ref.get("source", ""))
+            journal = ref.get("journal_or_publisher", "")
             year = ref.get("year", "")
             findings = _T(ref, "key_findings", lang)
-            source = ref.get("source", "Gale / FAO")
-            doc_id = ref.get("doi_or_gale_doc_id", "")
+            access = _ACCESS_LABELS["kk" if kk else "ru"].get(ref.get("access", ""), "")
+            link = _ref_link_md({"doi": ref.get("doi"), "url": ref.get("url")})
 
-            st.markdown(f"**📖 [{title}]**")
+            st.markdown(f"**📖 {title}**")
             st.markdown(
                 (f"*Авторлар:* {authors} · *Басылым:* **{journal}** ({year})") if kk
                 else (f"*Авторы:* {authors} · *Издание:* **{journal}** ({year})"))
             st.markdown(
-                f"> *Негізгі қорытынды:* {findings}" if kk
-                else f"> *Ключевой вывод:* {findings}")
+                f"> *Дереккөзде оқылғаны:* {findings}" if kk
+                else f"> *Что прочитано в источнике:* {findings}")
             st.caption(
-                f"Дереккөз: {source} · Идентификатор: {doc_id}" if kk
-                else f"База: {source} · Идентификатор: {doc_id}")
+                (f"DOI / сілтеме: {link} · Тексеру: {access} · {ref.get('verified_on', '')}") if kk
+                else (f"DOI / ссылка: {link} · Проверка: {access} · {ref.get('verified_on', '')}"))
             st.divider()

@@ -5,7 +5,39 @@ Supports bilingual output: lang="ru" (default) or lang="kk" (Kazakh).
 """
 
 from typing import Dict, List, Optional, Any
-from .dataset_loader import DroughtDataset
+from .dataset_loader import DroughtDataset, EVIDENCE_VALUES
+
+# Short evidence labels shown next to every practice (see docs/science/REFERENCE_AUDIT.md).
+EVIDENCE_LABELS: Dict[str, Dict[str, str]] = {
+    "literature": {"ru": "Подтверждено литературой", "kk": "Әдебиетпен расталған"},
+    "partial": {"ru": "Подтверждено частично", "kk": "Ішінара расталған"},
+    "unverified": {"ru": "Требует проверки агрономом", "kk": "Агроном тексеруі қажет"},
+}
+
+_SYNTH_NOTE = {
+    "ru": ("Для этой пары культура и почва в матрице нет проверенного сценария: рекомендации "
+           "собраны по общему шаблону и требуют проверки агрономом."),
+    "kk": ("Осы дақыл мен топырақ жұбы үшін матрицада тексерілген сценарий жоқ: ұсыныстар "
+           "жалпы үлгі бойынша құрастырылған және агроном тексеруін қажет етеді."),
+}
+_OTHER_CROP_NOTE = {
+    "ru": ("Сценарий матрицы составлен для другой культуры на этой же почве; для выбранной "
+           "культуры он не проверялся и требует проверки агрономом."),
+    "kk": ("Матрица сценарийі осы топырақтағы басқа дақыл үшін жасалған; таңдалған дақыл "
+           "үшін тексерілмеген және агроном тексеруін қажет етеді."),
+}
+_SYNTH_BASIS = {
+    "ru": ("Шаблонные рекомендации: прямого источника для этой пары культура и почва нет. "
+           "FAO-56 используется только как методика расчета эвапотранспирации."),
+    "kk": ("Үлгілік ұсыныстар: осы дақыл мен топырақ жұбы үшін тікелей дереккөз жоқ. "
+           "FAO-56 тек эвапотранспирацияны есептеу әдістемесі ретінде қолданылады."),
+}
+
+
+def evidence_label(evidence: Optional[str], lang: str = "ru") -> str:
+    """Short localized evidence label; unknown values fall back to 'unverified'."""
+    key = evidence if evidence in EVIDENCE_VALUES else "unverified"
+    return EVIDENCE_LABELS[key]["kk" if lang == "kk" else "ru"]
 
 
 class DroughtAdvisor:
@@ -94,6 +126,13 @@ class DroughtAdvisor:
                 yield_effect = matrix_entry.get(
                     "expected_yield_loss_reduction", "Сохранение 35-50% урожая")
                 scientific_basis = matrix_entry.get("scientific_basis", "")
+            exact_match = matrix_entry.get("crop_id") == crop["id"]
+            if exact_match:
+                evidence = matrix_entry.get("evidence", "unverified")
+                evidence_note = L(matrix_entry, "evidence_note")
+            else:
+                evidence = "unverified"
+                evidence_note = _OTHER_CROP_NOTE["kk" if kk else "ru"]
         else:
             # Synthesize dynamic rule (bilingual templates)
             if kk:
@@ -118,7 +157,7 @@ class DroughtAdvisor:
                     f"Топырақ ерекшелігін ескере отырып, егістік қабат астын терең жару арқылы ылғал жинау: {L(soil, 'recommended_tillage_focus')}"
                 ]
                 yield_effect = "Агротехникалық регламенттер сақталған жағдайда өнімнің 30–45%-ын сақтау"
-                scientific_basis = "FAO-56 стандарттары мен Gale OneFile: Agriculture зерттеулері негізіндегі бейімделген ұсыныстар."
+                scientific_basis = _SYNTH_BASIS["kk"]
             else:
                 risk_mechanism = (
                     f"На почве '{soil['name_ru']}' культура '{crop['name_ru']}' сталкивается с дефицитом влаги: "
@@ -140,8 +179,11 @@ class DroughtAdvisor:
                     f"Глубокое щелевание подпахотного слоя с учетом специфики почвы: {soil['recommended_tillage_focus']}."
                 ]
                 yield_effect = "Сохранение 30-45% урожая при соблюдении агротехнических регламентов"
-                scientific_basis = "Адаптивные рекомендации на базе стандартов FAO-56 и исследований Gale OneFile: Agriculture."
+                scientific_basis = _SYNTH_BASIS["ru"]
             practice_ids = ["foliar_osmoprotectants", "antitranspirant_spraying", "no_till_stubble"]
+            exact_match = False
+            evidence = "unverified"
+            evidence_note = _SYNTH_NOTE["kk" if kk else "ru"]
 
         # Collect detailed practice objects
         detailed_practices = []
@@ -149,15 +191,15 @@ class DroughtAdvisor:
             if pid in self.dataset.practices:
                 detailed_practices.append(self.dataset.practices[pid])
 
-        # Collect scientific literature citations
+        # Collect scientific literature citations (ordered, deduplicated)
         citations = []
-        all_ref_ids = set()
+        seen_refs = set()
         for p in detailed_practices:
-            for ref_id in p.get("gale_reference_ids", []):
-                all_ref_ids.add(ref_id)
-        for ref_id in all_ref_ids:
-            if ref_id in self.dataset.references:
-                citations.append(self.dataset.references[ref_id])
+            for ref_id in p.get("reference_ids", []):
+                if ref_id in seen_refs or ref_id not in self.dataset.references:
+                    continue
+                seen_refs.add(ref_id)
+                citations.append(self._reference_view(self.dataset.references[ref_id], lang))
 
         # If specific growth stage is specified, highlight relevant critical phase
         # (matching is done against canonical Russian phase names, then
@@ -244,107 +286,166 @@ class DroughtAdvisor:
                     "cost": p["cost_level"],
                     "efficiency": L(p, "estimated_water_saving_percent"),
                     "protocol": L(p, "implementation_protocol"),
-                    "limitations": L(p, "practical_limitations") if p.get("practical_limitations") else ""
+                    "limitations": L(p, "practical_limitations") if p.get("practical_limitations") else "",
+                    "evidence": p.get("evidence", "unverified"),
+                    "evidence_label": evidence_label(p.get("evidence"), lang),
+                    "evidence_note": L(p, "evidence_note"),
+                    "references": [
+                        self._reference_view(self.dataset.references[r], lang)
+                        for r in p.get("reference_ids", []) if r in self.dataset.references
+                    ],
                 }
                 for p in detailed_practices
             ],
             "expected_yield_loss_reduction": yield_effect,
             "scientific_basis": scientific_basis,
+            "evidence": evidence,
+            "evidence_label": evidence_label(evidence, lang),
+            "evidence_note": evidence_note,
+            "scenario_exact_match": exact_match,
             "academic_citations": citations
         }
 
-    def format_roadmap_markdown(self, roadmap: Dict[str, Any]) -> str:
-        """Renders roadmap dictionary as clean, beautiful Markdown report."""
-        if roadmap.get("status") == "error":
-            return f"❌ **Ошибка**: {roadmap.get('message')}"
+    @staticmethod
+    def _reference_view(ref: Dict[str, Any], lang: str) -> Dict[str, Any]:
+        """Reference record with the key finding in the requested language and a DOI/URL link."""
+        view = dict(ref)
+        view["findings"] = (ref.get("key_findings_kk") if lang == "kk" else None) or ref.get("key_findings", "")
+        view["link"] = ref.get("url") or (("https://doi.org/" + ref["doi"]) if ref.get("doi") else "")
+        return view
 
+    def format_roadmap_markdown(self, roadmap: Dict[str, Any]) -> str:
+        """Renders roadmap dictionary as Markdown report in the roadmap's language."""
+        if roadmap.get("status") == "error":
+            return ("Қате: " if roadmap.get("lang") == "kk" else "Ошибка: ") + str(roadmap.get("message"))
+
+        kk = roadmap.get("lang") == "kk"
+        T = _MD_KK if kk else _MD_RU
         c = roadmap["crop_profile"]
         s = roadmap["soil_profile"]
         r = roadmap["action_roadmap"]
+        cost_names = T["cost"]
 
         lines = [
-            f"# 🌾 План защиты посевов от засухи: {c['name']} на почве «{s['name']}»",
+            T["title"].format(crop=c["name"], soil=s["name"]),
             "",
-            f"**Латинское название:** *{c['latin_name']}* | **Тип культуры:** {c['crop_type']} | **Индекс засухоустойчивости:** {c['drought_tolerance_score']}",
-            f"**Почвенная классификация WRB:** {s['wrb_classification']} | **Регионы:** {s['regions']}",
+            f"**{T['latin']}:** *{c['latin_name']}* | **{T['crop_type']}:** {c['crop_type']} | **{T['tolerance']}:** {c['drought_tolerance_score']}",
+            f"**{T['wrb']}:** {s['wrb_classification']} | **{T['regions']}:** {s['regions']}",
             ""
         ]
 
         if roadmap.get("stage_warning"):
-            lines.extend([
-                f"> [!WARNING]",
-                f"> {roadmap['stage_warning']}",
-                ""
-            ])
+            lines.extend(["> [!WARNING]", f"> {roadmap['stage_warning']}", ""])
 
         lines.extend([
-            "## 1. Анализ рисков и физика взаимодействия почвы и растения",
-            f"**Уязвимость почвы:** {s['primary_vulnerability']}",
-            f"**Корневая система:** {c['root_system']}",
-            f"**Критические фазы влагопотребления:** {', '.join(c['critical_water_phases'])}",
-            f"**Визуальные симптомы стресса:** {c['visual_stress_symptoms']}",
-            f"**Механизм кризиса:** {roadmap['drought_risk_mechanism']}",
+            f"## 1. {T['h_risk']}",
+            f"**{T['vulnerability']}:** {s['primary_vulnerability']}",
+            f"**{T['roots']}:** {c['root_system']}",
+            f"**{T['phases']}:** {', '.join(c['critical_water_phases'])}",
+            f"**{T['symptoms']}:** {c['visual_stress_symptoms']}",
+            f"**{T['mechanism']}:** {roadmap['drought_risk_mechanism']}",
             "",
             "---",
-            "## 2. ⚡ Пошаговая дорожная карта спасения растения (Action Roadmap)",
+            f"## 2. {T['h_roadmap']}",
             "",
-            "### 🚨 Фаза 1: Неотложные экстренные меры (0 – 48 часов)",
-            "*(Действия при наступлении волны жары / суховея для спасения вегетации)*"
+            f"### {T['phase1']}",
+            T["phase1_sub"]
         ])
-
         for act in r["emergency_0_48h"]:
             lines.append(f"- [ ] {act}")
 
-        lines.extend([
-            "",
-            "### 🛠️ Фаза 2: Тактические меры текущего сезона",
-            "*(Агроприемы в период вегетации для максимального удержания влаги)*"
-        ])
-
+        lines.extend(["", f"### {T['phase2']}", T["phase2_sub"]])
         for act in r["seasonal_tactical"]:
             lines.append(f"- [ ] {act}")
 
-        lines.extend([
-            "",
-            "### 🛡️ Фаза 3: Долгосрочные стратегические меры",
-            "*(Подготовка почвы, севооборот и инфраструктура на следующие сезоны)*"
-        ])
-
+        lines.extend(["", f"### {T['phase3']}", T["phase3_sub"]])
         for act in r["long_term_strategic"]:
             lines.append(f"- [ ] {act}")
 
-        lines.extend([
-            "",
-            "---",
-            "## 3. 📋 Регламент рекомендованных агротехнических практик",
-            ""
-        ])
-
+        lines.extend(["", "---", f"## 3. {T['h_practices']}", ""])
         for p in roadmap["recommended_practices"]:
-            cost_badge = {"low": "🟢 Низкие", "medium": "🟡 Средние", "high": "🔴 Высокие"}.get(p["cost"], p["cost"])
+            cost_badge = cost_names.get(p["cost"], p["cost"])
             lines.extend([
                 f"### • {p['name']}",
-                f"- **Категория:** `{p['category']}` | **Горизонт:** `{p['horizon']}` | **Затраты:** {cost_badge}",
-                f"- **Эффективность влагосбережения:** **{p['efficiency']}**",
-                f"- **Технологический регламент:** {p['protocol']}",
-                f"- **Ограничения:** *{p['limitations']}*",
+                f"- **{T['category']}:** `{p['category']}` | **{T['horizon']}:** `{p['horizon']}` | **{T['costs']}:** {cost_badge}",
+                f"- **{T['efficiency']}:** **{p['efficiency']}**",
+                f"- **{T['evidence']}:** **{p['evidence_label']}**. {p['evidence_note']}",
+                f"- **{T['protocol']}:** {p['protocol']}",
+                f"- **{T['limitations']}:** *{p['limitations']}*",
                 ""
             ])
 
         lines.extend([
             "---",
-            "## 4. 🔬 Научное обоснование и академические источники (Gale / FAO / ICARDA)",
-            f"**Оценка эффекта:** {roadmap['expected_yield_loss_reduction']}",
-            f"**Научный базис:** {roadmap['scientific_basis']}",
+            f"## 4. {T['h_science']}",
+            f"**{T['effect']}:** {roadmap['expected_yield_loss_reduction']}",
+            f"**{T['basis']}:** {roadmap['scientific_basis']}",
+            f"**{T['scenario_evidence']}:** **{roadmap['evidence_label']}**. {roadmap['evidence_note']}",
             ""
         ])
-
         for cite in roadmap.get("academic_citations", []):
+            link = cite.get("link", "")
+            ident = f"[{cite['doi']}]({link})" if cite.get("doi") and link else (link or "")
             lines.extend([
-                f"- **[{cite['source']}]** *{cite['title']}* ({cite['authors']}, {cite['year']}).",
-                f"  - *Журнал / Ресурс:* {cite['journal_or_publisher']} (`{cite['doi_or_gale_doc_id']}`)",
-                f"  - *Ключевой вывод:* {cite['key_findings']}",
+                f"- *{cite['title']}* ({cite['authors']}, {cite['year']}).",
+                f"  - *{T['journal']}:* {cite['journal_or_publisher']} {ident}".rstrip(),
+                f"  - *{T['finding']}:* {cite['findings']}",
                 ""
             ])
 
         return "\n".join(lines)
+
+
+_MD_RU = {
+    "title": "# План защиты посевов от засухи: {crop} на почве «{soil}»",
+    "latin": "Латинское название", "crop_type": "Тип культуры", "tolerance": "Индекс засухоустойчивости",
+    "wrb": "Почвенная классификация WRB", "regions": "Регионы",
+    "h_risk": "Анализ рисков и физика взаимодействия почвы и растения",
+    "vulnerability": "Уязвимость почвы", "roots": "Корневая система",
+    "phases": "Критические фазы влагопотребления", "symptoms": "Визуальные симптомы стресса",
+    "mechanism": "Механизм кризиса",
+    "h_roadmap": "Пошаговая дорожная карта (Action Roadmap)",
+    "phase1": "Фаза 1: Неотложные экстренные меры (0 – 48 часов)",
+    "phase1_sub": "*(Действия при наступлении волны жары / суховея для сохранения вегетации)*",
+    "phase2": "Фаза 2: Тактические меры текущего сезона",
+    "phase2_sub": "*(Агроприемы в период вегетации для максимального удержания влаги)*",
+    "phase3": "Фаза 3: Долгосрочные стратегические меры",
+    "phase3_sub": "*(Подготовка почвы, севооборот и инфраструктура на следующие сезоны)*",
+    "h_practices": "Регламент рекомендованных агротехнических практик",
+    "category": "Категория", "horizon": "Горизонт", "costs": "Затраты",
+    "cost": {"low": "Низкие", "medium": "Средние", "high": "Высокие"},
+    "efficiency": "Эффективность влагосбережения (оценка датасета)",
+    "evidence": "Статус доказательности", "protocol": "Технологический регламент",
+    "limitations": "Ограничения",
+    "h_science": "Научное обоснование и проверенные источники",
+    "effect": "Оценка эффекта (экспертная)", "basis": "Научный базис",
+    "scenario_evidence": "Статус доказательности сценария",
+    "journal": "Журнал / ресурс", "finding": "Что прочитано в источнике",
+}
+
+_MD_KK = {
+    "title": "# Құрғақшылықтан егісті қорғау жоспары: «{soil}» топырағындағы {crop}",
+    "latin": "Латынша атауы", "crop_type": "Дақыл түрі", "tolerance": "Құрғақшылыққа төзімділік индексі",
+    "wrb": "WRB топырақ жіктемесі", "regions": "Аймақтар",
+    "h_risk": "Тәуекелдерді талдау және топырақ пен өсімдік өзара әрекеті",
+    "vulnerability": "Топырақтың осал тұсы", "roots": "Тамыр жүйесі",
+    "phases": "Ылғал тұтынудың сыни кезеңдері", "symptoms": "Стресстің көрнекі белгілері",
+    "mechanism": "Дағдарыс механизмі",
+    "h_roadmap": "Қадамдық жол картасы (Action Roadmap)",
+    "phase1": "1-кезең: Шұғыл шаралар (0 – 48 сағат)",
+    "phase1_sub": "*(Ыстық толқыны / құрғақ жел кезінде өсімдікті сақтау әрекеттері)*",
+    "phase2": "2-кезең: Ағымдағы маусымның тактикалық шаралары",
+    "phase2_sub": "*(Вегетация кезінде ылғалды барынша ұстап қалу тәсілдері)*",
+    "phase3": "3-кезең: Ұзақ мерзімді стратегиялық шаралар",
+    "phase3_sub": "*(Келесі маусымдарға топырақты, ауыспалы егісті және инфрақұрылымды дайындау)*",
+    "h_practices": "Ұсынылатын агротехникалық тәсілдер регламенті",
+    "category": "Санат", "horizon": "Кезең", "costs": "Шығындар",
+    "cost": {"low": "Төмен", "medium": "Орташа", "high": "Жоғары"},
+    "efficiency": "Ылғал үнемдеу тиімділігі (датасет бағасы)",
+    "evidence": "Дәлелділік мәртебесі", "protocol": "Технологиялық регламент",
+    "limitations": "Шектеулер",
+    "h_science": "Ғылыми негіздеме және тексерілген дереккөздер",
+    "effect": "Әсер бағасы (сараптамалық)", "basis": "Ғылыми негіз",
+    "scenario_evidence": "Сценарийдің дәлелділік мәртебесі",
+    "journal": "Журнал / ресурс", "finding": "Дереккөзде оқылғаны",
+}
