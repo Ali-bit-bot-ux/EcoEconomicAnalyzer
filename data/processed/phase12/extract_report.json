@@ -1,0 +1,25 @@
+{
+  "seed": 20261203,
+  "years": [
+    2015,
+    2024
+  ],
+  "points_per_region": {
+    "akmola": 40,
+    "kostanay": 40,
+    "pavlodar": 40,
+    "sko": 40
+  },
+  "smap_values_dropped_out_of_range": 0,
+  "ndvi_composites_without_valid_pixels": 146,
+  "ndvi_values_dropped_out_of_range": 0,
+  "power_values_missing_or_invalid": 0,
+  "rows": {
+    "smap": 88794,
+    "ndvi": 12654,
+    "power": 97600
+  },
+  "smap_days_per_point_year_median": 56.0,
+  "points_without_any_smap": [],
+  "points_without_any_ndvi": []
+}

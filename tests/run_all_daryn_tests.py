@@ -30,7 +30,7 @@ from tests.test_phase7_offline_cache import TestPhase7OfflineCache
 from tests.test_real_2026_data import TestReal2026Data
 from tests.test_dashboard_context import TestDashboardContext
 from tests.test_data_schema import TestDataSchema
-from tests import test_backtest_lead, test_dataset_integrity, test_indices
+from tests import test_backtest_lead, test_dataset_integrity, test_early_warning, test_indices
 
 
 def run_full_verification_suite():
@@ -56,7 +56,7 @@ def run_full_verification_suite():
     suite.addTests(loader.loadTestsFromTestCase(TestReal2026Data))
     suite.addTests(loader.loadTestsFromTestCase(TestDashboardContext))
     suite.addTests(loader.loadTestsFromTestCase(TestDataSchema))
-    for module in (test_indices, test_backtest_lead, test_dataset_integrity):
+    for module in (test_indices, test_backtest_lead, test_dataset_integrity, test_early_warning):
         suite.addTests(loader.loadTestsFromModule(module))
 
     runner = unittest.TextTestRunner(verbosity=2)
