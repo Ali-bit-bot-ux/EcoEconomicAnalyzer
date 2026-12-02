@@ -11,15 +11,15 @@ def render_contagion_tab(lang, causality_data, df_psi, df_econ):
         st.markdown("## 📈 AgriContagion — Тәуекелдердің таралу графы")
         st.markdown(
             "Су мен климаттан жергілікті баға спредіне (FOB/DAP экспорттық базасына үстеме бағаға) дейінгі "
-            "себеп-салдарлық байланыстардың бағытталған графы. "
-            "Грейнджер себептілік сынағы арқылы математикалық түрде расталған."
+            "болжамды байланыстардың бағытталған графы. "
+            "Бұл — сараптамалық модель: қолда бар деректерде (n = 8) Грейнджер сынағы байланысты растамады."
         )
     else:
         st.markdown("## 📈 AgriContagion — Граф распространения рисков")
         st.markdown(
-            "Ориентированный граф причинно-следственных связей от воды и климата "
+            "Ориентированный граф предполагаемых связей от воды и климата "
             "до локального ценового спреда (премии к экспортной базе FOB/DAP). "
-            "Математически верифицирован через тест причинности Грейнджера."
+            "Это экспертная модель: на имеющихся данных (n = 8) тест Грейнджера связь не подтвердил."
         )
 
     col_graph, col_causality = st.columns([3, 2])
@@ -99,7 +99,8 @@ def render_contagion_tab(lang, causality_data, df_psi, df_econ):
                 significant = lag_data.get("significant", False)
                 status = "✅" if significant else "❌"
                 sig_note = "  ← МӘНДІ" if (significant and lang == "kk") else ("  ← ЗНАЧИМО" if significant else "")
-                lag_lbl = f"{lag_num} ай" if lang == "kk" else f"{lag_num} мес."
+                # Ряд годовой (n = 8 лет), поэтому лаг измеряется в годах.
+                lag_lbl = f"{lag_num} жыл" if lang == "kk" else f"{lag_num} " + ("год" if lag_num == "1" else "года")
                 st.markdown(f"{status} **Лаг {lag_lbl}**: p = `{p_val:.3f}`{sig_note}")
 
             n_obs = gc.get("n_observations", 0)

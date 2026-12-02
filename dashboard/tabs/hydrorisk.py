@@ -6,9 +6,7 @@ from plotly.subplots import make_subplots
 import streamlit as st
 
 from dashboard.common import PLOTLY_THEME
-
-
-REGION_LEAD_DAYS = {"sko": 66, "kostanay": 46, "akmola": 25, "pavlodar": 35}
+from dashboard.context import backtest_lead
 
 
 def render_hydrorisk_tab(
@@ -19,6 +17,7 @@ def render_hydrorisk_tab(
     hydro_regions_all,
     df_hydro,
     demo_smap,
+    df_backtest=None,
 ):
     if lang == "kk":
         st.markdown("## 💧 HydroRisk — Астық белдеуінің су теңгерімі")
@@ -60,7 +59,8 @@ def render_hydrorisk_tab(
         st.caption(f"**Мәртебе:** {smai_status_kk}" if lang == "kk" else f"**Статус:** {smai_status_ru}")
 
     with col_h2:
-        lead_value = f"{min(REGION_LEAD_DAYS.values())}–{max(REGION_LEAD_DAYS.values())} " + ("күн" if lang == "kk" else "дней")
+        lead = backtest_lead(df_backtest, selected_region_key)
+        lead_value = lead.text(lang) if lead is not None else "—"
         lead_delta = ("2021 SMAP-бэктесті" if lang == "kk" else "SMAP-бэктест 2021") if reg_smai_val < -1.0 else None
         st.metric(
             label="⏱️ Ерте ескерту уақыты" if lang == "kk" else "⏱️ Гандикап упреждения",
@@ -68,9 +68,9 @@ def render_hydrorisk_tab(
             delta=lead_delta,
             delta_color="normal",
             help=(
-                "2021 жылғы аймақтық SMAP-бэктесті бойынша диапазон; ағымдағы маусымның кепілдігі емес."
+                "Таңдалған аймақтың 2021 жылғы SMAP-бэктесті бойынша; ағымдағы маусымның кепілдігі емес."
                 if lang == "kk" else
-                "Диапазон по региональному SMAP-бэктесту 2021; не гарантия текущего сезона."
+                "По SMAP-бэктесту 2021 для выбранной области; не гарантия текущего сезона."
             ),
         )
         st.caption("✅ **Шешім қабылдау терезесі**" if lang == "kk" else "✅ **Окно принятия мер**")

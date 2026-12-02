@@ -9,6 +9,8 @@ import plotly.graph_objects as go
 import requests
 from shapely.geometry import shape, mapping
 
+from modules.indices import calculate_radar_psi, calculate_rvi, db_to_linear  # noqa: F401 (re-export)
+
 
 NOAA_KP_URL = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json"
 SATELLITES = {
@@ -42,46 +44,6 @@ def _bounded(value, low, high, name):
     if not math.isfinite(number) or not low <= number <= high:
         raise ValueError(f"{name}: expected finite value in [{low}, {high}]")
     return number
-
-
-def db_to_linear(db):
-    values = np.asarray(db, dtype=float)
-    if not np.isfinite(values).all():
-        raise ValueError("Backscatter must be finite")
-    with np.errstate(over="ignore", under="ignore"):
-        power = np.power(10.0, values / 10.0)
-    if not np.isfinite(power).all() or np.any(power == 0):
-        raise ValueError("Backscatter is outside floating-point power range")
-    return power
-
-
-def calculate_rvi(vv, vh, *, input_db=True):
-    vv = db_to_linear(vv) if input_db else np.asarray(vv, dtype=float)
-    vh = db_to_linear(vh) if input_db else np.asarray(vh, dtype=float)
-    if vv.shape != vh.shape:
-        raise ValueError("VV and VH must have identical shapes")
-    if not np.isfinite(vv).all() or not np.isfinite(vh).all() or np.any(vv < 0) or np.any(vh < 0):
-        raise ValueError("Linear backscatter must be finite and nonnegative")
-    scale = np.maximum(vv, vh)
-    if np.any(scale == 0):
-        raise ValueError("VV + VH must be positive")
-    # Scaling preserves the ratio without overflowing the power sum.
-    vv, vh = vv / scale, vh / scale
-    return 4.0 * vh / (vv + vh)
-
-
-def calculate_radar_psi(vv, vh, *, input_db=True):
-    """Plant Structure Index from the research work: VH/(VV+VH), 0..1."""
-    vv = db_to_linear(vv) if input_db else np.asarray(vv, dtype=float)
-    vh = db_to_linear(vh) if input_db else np.asarray(vh, dtype=float)
-    if vv.shape != vh.shape:
-        raise ValueError("VV and VH must have identical shapes")
-    if not np.isfinite(vv).all() or not np.isfinite(vh).all() or np.any(vv < 0) or np.any(vh < 0):
-        raise ValueError("Linear backscatter must be finite and nonnegative")
-    denominator = vv + vh
-    if np.any(denominator == 0):
-        raise ValueError("VV + VH must be positive")
-    return vh / denominator
 
 
 def prepare_sar_observations(frame):

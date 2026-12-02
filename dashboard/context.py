@@ -12,8 +12,38 @@ import numpy as np
 import pandas as pd
 
 from dashboard.data_access import region_frame
+from modules.indices import dekad_key, first_alarm
 
 DROUGHT_YEARS = {2021, 2023}
+OFFICIAL_DROUGHT_DATE = pd.Timestamp("2021-07-15")
+
+
+@dataclass(frozen=True)
+class BacktestLead:
+    """Days between the first SMAI alarm and the official 2021 drought date.
+
+    `is_lower_bound`: the very first dekad is already in alarm, so the true
+    crossing may be earlier than the series shows.
+    """
+
+    date: pd.Timestamp
+    days: int
+    is_lower_bound: bool
+
+    def text(self, lang: str) -> str:
+        unit = "күн" if lang == "kk" else "дней"
+        return f"{'≥ ' if self.is_lower_bound else ''}{self.days} {unit}"
+
+
+def backtest_lead(df_backtest, region_key) -> Optional[BacktestLead]:
+    """Lead time for one region, computed from the stored dekadal SMAI series."""
+    frame = region_frame(df_backtest, region_key)
+    if frame is None:
+        return None
+    alarm = first_alarm(frame.assign(date=pd.to_datetime(frame["date"]), period=dekad_key(frame["date"])))
+    if alarm is None:
+        return None
+    return BacktestLead(alarm.date, int((OFFICIAL_DROUGHT_DATE - alarm.date).days), alarm.left_censored)
 
 
 @dataclass(frozen=True)

@@ -51,6 +51,7 @@ from config.settings import (
 )
 from pipeline.gee_client import gee
 from modules.m1_phenoshift import PhenoShiftModule
+from modules.indices import smai_rolling
 
 # ─────────────────────────────────────────────
 # Constants
@@ -601,38 +602,7 @@ def build_hydro(force: bool) -> pd.DataFrame:
         if raw.empty:
             MISSING.append(("hydro", region_id, None, "all SMAP values outside [0, 1]"))
             continue
-        raw = raw.sort_values("date").set_index("date")
-
-        raw["sm_rolling_90d"] = (
-            raw["soil_moisture"]
-            .rolling(window=SMAP_ROLLING_WINDOW_DAYS, min_periods=10)
-            .mean()
-        )
-        raw["month"] = raw.index.month.astype("int32")
-        raw["year"] = raw.index.year.astype("int32")
-
-        baseline_mask = raw["year"].isin(SMAI_BASELINE_YEARS)
-        monthly_stats = (
-            raw[baseline_mask]
-            .groupby("month")["sm_rolling_90d"]
-            .agg(sm_mean="mean", sm_std="std")
-            .reset_index()
-        )
-        monthly_stats["sm_std"] = monthly_stats["sm_std"].fillna(0.02).clip(lower=0.01)
-
-        out = raw.reset_index()
-        out = out.merge(monthly_stats, on="month", how="left")
-        out["smai"] = (out["sm_rolling_90d"] - out["sm_mean"]) / out["sm_std"]
-
-        conditions = [
-            out["smai"] < -2.0,
-            out["smai"] < -1.0,
-            out["smai"] < -0.5,
-            out["smai"] > 2.0,
-            out["smai"] > 1.0,
-        ]
-        choices = ["SEVERE_DRY", "DRY", "SLIGHTLY_DRY", "WET", "SLIGHTLY_WET"]
-        out["anomaly_level"] = np.select(conditions, choices, default="NORMAL")
+        out = smai_rolling(raw, SMAI_BASELINE_YEARS, SMAP_ROLLING_WINDOW_DAYS)
 
         out["region_id"] = region_id
         out["basin"] = basin_id

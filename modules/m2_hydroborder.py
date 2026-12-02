@@ -34,6 +34,7 @@ from loguru import logger
 from typing import Optional
 
 from pipeline.gee_client import gee
+from modules.indices import smai_rolling
 from config.settings import (
     ILI_RIVER_UPSTREAM,
     SYRDARYA_UPSTREAM,
@@ -183,47 +184,9 @@ class HydroBorderModule:
         result_dfs = []
 
         for basin_id in df_smap["basin"].unique():
-            df_basin = df_smap[df_smap["basin"] == basin_id].copy()
-            df_basin = df_basin.sort_values("date").set_index("date")
-
-            # 90-дневная скользящая средняя
-            df_basin["sm_rolling_90d"] = (
-                df_basin["soil_moisture"]
-                .rolling(window=SMAP_ROLLING_WINDOW_DAYS, min_periods=10)
-                .mean()
-            )
-
-            # Месяц для группировки
-            df_basin["month"] = df_basin.index.month
-            df_basin["year"] = df_basin.index.year
-
-            # Baseline норма по месяцам (только BASELINE_YEARS)
-            baseline_mask = df_basin["year"].isin(BASELINE_YEARS)
-            monthly_stats = (
-                df_basin[baseline_mask]
-                .groupby("month")["sm_rolling_90d"]
-                .agg(sm_mean="mean", sm_std="std")
-                .reset_index()
-            )
-            monthly_stats["sm_std"] = monthly_stats["sm_std"].fillna(0.02).clip(lower=0.01)
-
-            # Объединяем и считаем SMAI
-            df_basin = df_basin.reset_index()
-            df_basin = df_basin.merge(monthly_stats, on="month", how="left")
-            df_basin["smai"] = (
-                (df_basin["sm_rolling_90d"] - df_basin["sm_mean"]) / df_basin["sm_std"]
-            )
-
-            # Уровень аномалии
-            conditions = [
-                df_basin["smai"] < -2.0,
-                df_basin["smai"] < -1.0,
-                df_basin["smai"] < -0.5,
-                df_basin["smai"] > 2.0,
-                df_basin["smai"] > 1.0,
-            ]
-            choices = ["SEVERE_DRY", "DRY", "SLIGHTLY_DRY", "WET", "SLIGHTLY_WET"]
-            df_basin["anomaly_level"] = np.select(conditions, choices, default="NORMAL")
+            df_basin = df_smap[df_smap["basin"] == basin_id]
+            # Формулы SMAI — в modules/indices.py (единый источник)
+            df_basin = smai_rolling(df_basin, BASELINE_YEARS, SMAP_ROLLING_WINDOW_DAYS)
 
             result_dfs.append(df_basin)
 

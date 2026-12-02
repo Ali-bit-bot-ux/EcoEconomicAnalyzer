@@ -442,7 +442,7 @@ with st.sidebar:
 
     def format_year_option(y):
         if y == current_calendar_year:
-            return f"🟢 {y} (Ағымдағы кезең · Live)" if lang == "kk" else f"🟢 {y} (Текущий момент · Live)"
+            return f"🟢 {y} (Ағымдағы маусым)" if lang == "kk" else f"🟢 {y} (Текущий сезон)"
         if y in DROUGHT_YEARS:
             return f"🔴 {y} — Құрғақшылық жылы" if lang == "kk" else f"🔴 {y} — Год засухи"
         if y in RECORD_YEARS:
@@ -550,20 +550,20 @@ header_subtitle = (
     "через спутниковые данные · Google Earth Engine · Эконометрика"
 )
 
-status_badge_text = "ТІКЕЛЕЙ ТЕЛЕМЕТРИЯ (LIVE)" if lang == "kk" else "ПРЯМАЯ ТЕЛЕМЕТРИЯ (LIVE)"
+status_badge_text = "СПУТНИК ДЕРЕКТЕРІ" if lang == "kk" else "СПУТНИКОВЫЕ ДАННЫЕ"
 chips_markup = (
     '<span class="header-chip">🛰️ SENTINEL-1 SAR</span> '
-    '<span class="header-chip">🛰️ MODIS TERRA/AQUA</span> '
-    '<span class="header-chip">🌐 ERA5 REANALYSIS</span> '
-    '<span class="header-chip">🚂 ҚТЖ ТАРИФТЕРІ</span> '
-    '<span class="header-chip">📈 GRANGER PASS-THROUGH</span> '
+    '<span class="header-chip">🛰️ SENTINEL-2 NDVI</span> '
+    '<span class="header-chip">💧 NASA SMAP</span> '
+    '<span class="header-chip">🏗️ ЭЛЕВАТОР МОДЕЛІ</span> '
+    '<span class="header-chip">📈 БАҒА МОДЕЛІ</span> '
     '<span class="header-chip">🏆 DARYN FINAL 2026</span>'
     if lang == "kk" else
     '<span class="header-chip">🛰️ SENTINEL-1 SAR</span> '
-    '<span class="header-chip">🛰️ MODIS TERRA/AQUA</span> '
-    '<span class="header-chip">🌐 ERA5 REANALYSIS</span> '
-    '<span class="header-chip">🚂 ТАРИФЫ КТЖ</span> '
-    '<span class="header-chip">📈 GRANGER PASS-THROUGH</span> '
+    '<span class="header-chip">🛰️ SENTINEL-2 NDVI</span> '
+    '<span class="header-chip">💧 NASA SMAP</span> '
+    '<span class="header-chip">🏗️ МОДЕЛЬ ЭЛЕВАТОРОВ</span> '
+    '<span class="header-chip">📈 МОДЕЛЬ ЦЕН</span> '
     '<span class="header-chip">🏆 DARYN FINAL 2026</span>'
 )
 
@@ -610,14 +610,18 @@ is_live_season = (selected_year == current_calendar_year)
 if is_live_season:
     today_str = datetime.datetime.now().strftime("%d.%m.%Y")
     current_doy = datetime.datetime.now().timetuple().tm_yday
-    live_title = "🟢 ЖЕДЕЛ МОНИТОРИНГ (LIVE — НАҚТЫ УАҚЫТ РЕЖИМІ)" if lang == "kk" else "🟢 ОПЕРАТИВНЫЙ МОНИТОРИНГ (LIVE НА ДАННЫЙ МОМЕНТ)"
+    live_title = "🟢 АҒЫМДАҒЫ МАУСЫМ МОНИТОРИНГІ" if lang == "kk" else "🟢 МОНИТОРИНГ ТЕКУЩЕГО СЕЗОНА"
+    smap_until = (
+        f"{data.hydro_regions_all['date'].max():%d.%m.%Y}"
+        if data.hydro_regions_all is not None else "—"
+    )
     live_today_lbl = f"📅 Бүгін: {today_str} · Жыл күні: DOY {current_doy}" if lang == "kk" else f"📅 Сегодня: {today_str} · День года: DOY {current_doy}"
     live_desc = (
-        "🛰️ <b>Sentinel-2 & Sentinel-1 SAR + NASA SMAP</b>: Ағымдағы маусымның үздіксіз спутниктік мониторингі. "
-        "Егін жинау науқанына алдын ала Грейнджер-болжамы іске қосылған."
+        "🛰️ <b>Sentinel-2 & Sentinel-1 SAR + NASA SMAP</b>: ағымдағы маусымның сақталған деректері. "
+        f"SMAP соңғы күні: {smap_until}."
         if lang == "kk" else
-        "🛰️ <b>Sentinel-2 & Sentinel-1 SAR + NASA SMAP</b>: Непрерывный спутниковый мониторинг текущего сезона. "
-        "Включен опережающий Granger-прогноз на уборочную кампанию."
+        "🛰️ <b>Sentinel-2 & Sentinel-1 SAR + NASA SMAP</b>: сохранённые данные текущего сезона. "
+        f"Последняя дата SMAP: {smap_until}."
     )
     season_badge = f"● АҒЫМДАҒЫ МАУСЫМ {selected_year}" if lang == "kk" else f"● ТЕКУЩИЙ СЕЗОН {selected_year}"
 
@@ -854,7 +858,7 @@ with tab1:
 
 
 with tab2:
-    render_hydrorisk_tab(lang, selected_region_key, smai_current, shock_ili_smai, hydro_regions_all, df_hydro, demo["smap_demo"])
+    render_hydrorisk_tab(lang, selected_region_key, smai_current, shock_ili_smai, hydro_regions_all, df_hydro, demo["smap_demo"], df_backtest)
 
 
 # ══════════════════════════════════════════════
@@ -891,7 +895,7 @@ with tab6:
 st.divider()
 
 # ── Ресми есептерді жүктеу блогы ─────────────
-st.markdown("## 📥 Ресми есептер" if lang == "kk" else "## 📥 Официальные отчёты")
+st.markdown("## 📥 Есептер" if lang == "kk" else "## 📥 Отчёты")
 st.markdown(
     "Агрохолдинг немесе Ауыл шаруашылығы министрлігі үшін аналитикалық материалдарды жүктеп алыңыз."
     if lang == "kk" else
@@ -920,11 +924,11 @@ st.divider()
 footer_note = (
     "🌾 AgriCascade — Азық-түлік тәуекелдерін ерте ескерту жүйесі &nbsp;·&nbsp; "
     "Деректер: Google Earth Engine · NASA SMAP · FAOSTAT · OpenStreetMap · Sentinel-1/2 SAR &nbsp;·&nbsp; "
-    "Әдіс: PhenoShift NDVI · Granger Causality · NetworkX Routing"
+    "Әдіс: PhenoShift NDVI · SMAI (SMAP) · NetworkX Routing"
     if lang == "kk" else
     "🌾 AgriCascade — Система раннего предупреждения продовольственных рисков &nbsp;·&nbsp; "
     "Данные: Google Earth Engine · NASA SMAP · FAOSTAT · OpenStreetMap · Sentinel-1/2 SAR &nbsp;·&nbsp; "
-    "Метод: PhenoShift NDVI · Granger Causality · NetworkX Routing"
+    "Метод: PhenoShift NDVI · SMAI (SMAP) · NetworkX Routing"
 )
 
 st.markdown(f"""

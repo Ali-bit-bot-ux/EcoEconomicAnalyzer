@@ -5,6 +5,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from dashboard.common import PLOTLY_THEME
+from dashboard.context import OFFICIAL_DROUGHT_DATE, backtest_lead
 
 
 def render_backtest_tab(lang, df_backtest, selected_region_key):
@@ -24,14 +25,11 @@ def render_backtest_tab(lang, df_backtest, selected_region_key):
     df_bt = pd.DataFrame()
     if df_backtest is not None and "region_id" in df_backtest.columns:
         df_bt = df_backtest[df_backtest["region_id"] == selected_region_key].copy()
-    trigger_date = None
     if not df_bt.empty:
         df_bt["date"] = pd.to_datetime(df_bt["date"])
-        below = df_bt[df_bt["smai"] < -1.5]
-        if not below.empty:
-            trigger_date = below["date"].min()
-    official_date = pd.Timestamp("2021-07-15")
-    lead_days = int((official_date - trigger_date).days) if trigger_date is not None else None
+    lead = backtest_lead(df_backtest, selected_region_key)
+    trigger_date = lead.date if lead is not None else None
+    official_date = OFFICIAL_DROUGHT_DATE
 
     col_bt1, col_bt2 = st.columns([3, 1])
     with col_bt1:
@@ -39,7 +37,7 @@ def render_backtest_tab(lang, df_backtest, selected_region_key):
         if not df_bt.empty:
             fig_bt.add_trace(go.Scatter(
                 x=df_bt["date"], y=df_bt["smai"], mode="lines+markers",
-                name="SMAI (SMAP, 90 күн)" if lang == "kk" else "SMAI (SMAP, 90 дней)",
+                name="SMAI (SMAP, декада)",
                 line=dict(color="#FF3D71", width=3, shape="spline"),
                 marker=dict(size=5, color="#FF3D71"),
             ))
@@ -87,16 +85,22 @@ def render_backtest_tab(lang, df_backtest, selected_region_key):
             if trigger_date is not None:
                 st.metric("SMAP дабылы" if lang == "kk" else "Сигнал SMAP",
                           f"{trigger_date:%d.%m.%Y}",
-                          delta=f"{lead_days} күн ерте" if lang == "kk" else f"{lead_days} дней раньше")
+                          delta=f"{lead.text(lang)} ерте" if lang == "kk" else f"{lead.text(lang)} раньше")
                 if lang == "kk":
                     st.markdown(
                         f"SMAI < -1.5 бірінші рет **{trigger_date:%d.%m.%Y}** тіркелді. "
-                        f"Ресми жариялау: **15.07.2021**. Айырма: **{lead_days} күн**."
+                        f"Ресми жариялау: **15.07.2021**. Айырма: **{lead.text(lang)}**."
                     )
                 else:
                     st.markdown(
                         f"SMAI < -1.5 впервые зафиксирован **{trigger_date:%d.%m.%Y}**. "
-                        f"Официальная дата: **15.07.2021**. Разница: **{lead_days} дней**."
+                        f"Официальная дата: **15.07.2021**. Разница: **{lead.text(lang)}**."
+                    )
+                if lead.is_lower_bound:
+                    st.caption(
+                        "Дабыл қатардың бірінші декадасында-ақ тұр, сондықтан бұл — тек төменгі баға."
+                        if lang == "kk" else
+                        "Тревога стоит уже в первой декаде ряда, поэтому это только нижняя оценка."
                     )
             else:
                 st.warning("2021 жылы SMAI шегінен төмен түсу тіркелген жоқ." if lang == "kk" else "В 2021 году порог SMAI не был пересечён.")
