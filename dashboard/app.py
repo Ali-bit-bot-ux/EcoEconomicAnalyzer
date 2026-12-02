@@ -605,6 +605,17 @@ causality_data = data.causality_data
 regional_data_available = data.regional_data_available
 using_demo = data.using_demo
 
+# SMAP 2025–2026 расходится с ERA5-Land и NASA POWER: docs/science/PHASE12_PROTOCOL.md
+SMAP_SUSPECT_FROM_YEAR = 2025
+if selected_year >= SMAP_SUSPECT_FROM_YEAR:
+    st.warning(
+        "⚠️ 2025–2026 жылдардағы SMAP ылғалдылығы ERA5-Land және NASA POWER деректерінен төмен. "
+        "Себебі анықталмаған, сондықтан осы жылдардағы SMAI мәні құрғақшылықты асыра көрсетуі мүмкін."
+        if lang == "kk" else
+        "⚠️ Влажность SMAP за 2025–2026 годы ниже, чем по ERA5-Land и NASA POWER. "
+        "Причина не установлена, поэтому SMAI за эти годы может завышать засуху."
+    )
+
 # ─── Жедел Live-мәртебе блогы ──────────────────────────────
 is_live_season = (selected_year == current_calendar_year)
 if is_live_season:
