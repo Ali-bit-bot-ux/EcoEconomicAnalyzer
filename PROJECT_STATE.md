@@ -1,8 +1,17 @@
 # PROJECT_STATE.md — Текущее состояние AgriCascade
 
-**Дата обновления:** 2026-11-14
-**Текущий рубеж:** Phase 9 закрыт локально; 9.11 заблокирован отсутствием исходной геометрии 42 полей.
-**Статус:** PSI разведён на `PSI_radar` и PhenoShift NDVI; SMAI-backtest переведён на декадную норму 2015–2020; 130/130 тестов. README, requirements, адаптивность и synthetic-fallback закрыты. Архитектурная чистка: удалены дубли и легаси, `app.py` сокращён с 2825 до ~930 строк, вынесены `common/data_access/context/components/reporting` и все шесть вычислительных вкладок; загрузка данных проверяет схемы. Остались внешний smoke Streamlit Cloud, 42-полевая валидация (нет исходников), 10.7–10.8 и опциональный реальный ряд цен. Коммиты начиная с `fbcdabb` пока не отправлены: `git push` зависает на интерактивном Git Credential Manager, пушить нужно из терминала пользователя.
+**Дата обновления:** 2026-12-03
+**Текущий рубеж:** Phase 11 (надёжное ядро) done; Phase 12 (проверка гипотезы) in_progress. Ветка `feat/honest-core`, не отправлена на GitHub.
+**Статус:** 194/194 тестов; 8 вкладок проверены в браузере на KK и RU.
+
+## 0. Phase 11 — что изменилось (2026-12-03)
+- `modules/indices.py` — единственное место формул SMAI, PSI_radar и RVI; копии из четырёх файлов удалены.
+- Исправлена декада: 31-е число было отдельным периодом. Бэктест пересчитан: СКО 10.05 / ≥ 66 дней (нижняя оценка), Костанай 31.05 / 45, Акмола 20.06 / 25, Павлодар 10.06 / 35. UI считает упреждение из данных (`dashboard.context.backtest_lead`).
+- Источники: 7 неподтверждённых ссылок удалены, добавлены 19 статей с DOI, сверенных с Crossref (`docs/science/REFERENCE_AUDIT.md`). Практики: 0 literature, 16 partial, 1 unverified. Агрономические числа не менялись.
+- Элеваторы: 147 точек `generated`, 60 `unverified`, заполненность у всех `model`.
+- Отчёт больше не имитирует документ министерства; убраны «21–27 дней», «0–100 см», «LIVE», «ERA5», «MODIS», «Granger подтверждён».
+- **Предварительно для Phase 12:** порог SMAI < −1,5 (норма 2015–2020) срабатывает в 2021, 2022, 2023 и 2026 во всех или почти всех областях, в 2025 — в трёх; в 2024 нигде. Одиночный порог засуху не отличает. Данные SMAP 2026 проверить на смещение.
+- **Окно «90d»** в `smai_rolling` считает 90 строк, а не дней; поведение сохранено, решить в Phase 12.
 
 ## 1. Сохранённая база
 - Phase 3–6: 4 региона, 5 культур, 20 районов, 207 ХПП, реактивная карта и экспресс-аудит.
@@ -73,52 +82,17 @@
 - TEC вводится из внешнего измерения; GNSS/IONEX-поток не подключён. Телеметрия/операторский API KazEOSat не подключены.
 - Унаследованные демонстрационные данные старых вкладок не используются в новом космическом блоке и не переработаны в рамках Phase 7.
 
-## 6. Изменённые файлы
-- `modules/space_segment.py` — расчётный модуль SAR, tasking, TEC и 3D.
-- `modules/space_cache.py` — оффлайн-кэш наблюдений/NOAA и читатели архива.
-- `dashboard/space_segment_tab.py` — изолированный экран и fallback-логика.
-- `dashboard/app.py` — тонкое подключение восьмой вкладки.
-- `pipeline/gee_client.py` — реальное получение наблюдений и исправление инициализации.
-- `tests/test_phase7_space_segment.py`, `tests/test_phase7_offline_cache.py` — новые тесты.
-- `tests/run_all_daryn_tests.py` — регистрация тестов и UTF-8.
-- `scripts/prefetch_space_cache_stac.py` — заполнение оффлайн-кэша реальными Sentinel-1 RTC.
-- `scripts/build_real_2026.py` — GEE-сбор NDVI/SMAP 2026 и региональных baseline/norm/PSI.
-- `data/processed/ndvi_current_2026.parquet`, `ndvi_baseline_regions.parquet`, `phenological_norm_regions.parquet`, `phenoshift_regions.parquet`, `hydroborder_regions.parquet`, `smap_current_2026.parquet` — реальные региональные данные 2026.
-- `data/processed/space_cache/*.json` — 4 региональных кэша + NOAA; локальные данные, не коммит.
-- `scripts/build_district_vulnerability.py` — районный V-Index из реестра, PSI/SMAI и элеваторов.
-- `data/processed/vuln_map_regions.parquet` — 20 реальных районов.
-- `scripts/build_backtest_2021.py` — реальный дневной PSI 2021 из GEE; `backtest_2021_regions.parquet`, `backtest_2021_summary.parquet`.
-- SiloGrid: в UI добавлена явная пометка, что capacity/fill/status — реестр/модель, не live-телеметрия.
-- `tests/test_real_2026_data.py` — контракты региональных данных.
-- `README.md` — актуальные 8 вкладок, архитектура, данные 2026 и раздел «Ограничения».
-- `requirements.txt` — добавлен `google-auth`; удалены неиспользуемые geemap, scikit-learn, matplotlib, seaborn, faostat, tqdm.
-- `modules/m5_microvulnerability.py` — synthetic-grid fallback заменён на явную ошибку.
-- `dashboard/app.py` — адаптивный CSS ≤768 px, тёмный хедер, предупреждение demo-fallback, короткая подпись метрики; после архитектурной чистки — оркестратор без дублей.
-- `dashboard/common.py` — тема Plotly, цвета, картографические константы.
-- `dashboard/data_access.py` — `load_data`, `region_frame`, детерминированный demo fallback.
-- `dashboard/components.py` — `render_ai_summary`.
-- `dashboard/reporting.py` — Excel/Markdown-отчёты; `app.py` реэкспортирует их для тестов.
-- `dashboard/tabs/phenomap.py`, `hydrorisk.py`, `silogrid.py`, `contagion.py`, `vulnerability.py`, `backtest.py` — вынесенные вкладки; `data_access.load_ndvi_timeseries` — кэшированное чтение legacy-архива NDVI.
-- Браузер 2026-11-14 (10.5b): смена региона СКО → Костанай перерисовывает районы PhenoMap; кнопка маршрута SiloGrid строит маршрут; folium-карта рисует 5 районов; 8 вкладок, KK/RU, 0 JS-ошибок.
-- `ARCHITECTURE.md` — слои, правила, поток данных и план миграции.
-- Удалены недостижимые дубли `dashboard/src/`, `dashboard/dataset/`, устаревший `cache/`, легаси `modules/telegram_bot.py`, `tests/inspect_phase5.py`; `tests/test_gee.py` → `scripts/gee_auth.py`.
-- `PROJECT_STATE.md`, `ROADMAP.md` — актуальные статусы.
-- Временный браузерный скрипт удалён; QA-артефакты вне репозитория.
+## 6. Следующее атомарное действие
+1. Phase 12: проверить ряд SMAP 2026 на смещение; собрать независимый список засушливых лет (урожайность, осадки); подобрать правило на одних годах, проверить на других.
+2. Phase 12: сравнить срок тревоги SMAI и NDVI на большом числе точек.
+3. Казахские тексты Phase 11 вычитать носителю языка.
+4. 9.11 (blocked): нет геометрии 42 полей 2021 года.
+5. 10.7–10.8: config без побочных эффектов импорта, тестовая гигиена.
 
-## 7. Следующее атомарное действие (платформа)
-- Deploy: внешний smoke Streamlit Cloud после пуша; локальные README/requirements/адаптивность уже закрыты.
-- 9.11 (blocked): пользователю нужно предоставить исходную геометрию 42 полей (GeoJSON/shp) и/или исходный NASA-USDA 2021. Без них field-level проверка 18.06/−1.68/27 ± 4.5 невозможна; региональный бэктест уже честно показан в UI.
-- Economics (optional): подключить реальный месячный ряд цен, если появится API; иначе оставить прогнозную пометку.
-- FieldShift: вынесен из этого репозитория как отдельный проект; в AgriCascade не развивается.
-- Архитектура: следующий шаг — 10.7 (config без import-time побочных эффектов), затем 10.8 (тестовая гигиена).
-- Схемы данных: `data_access.read_processed` + `REQUIRED_COLUMNS`; `tests/test_data_schema.py` (6 тестов, мутационная проверка пройдена). AppTest с испорченными `hydroborder_regions` (нет `smai`) и `vuln_map_regions` (битый файл): 0 исключений на KK и RU, предупреждение называет оба файла.
-- `dashboard/context.py` — чистые `build_dashboard_data`/`compute_metrics`; эквивалентность старому коду проверена на 600 комбинациях; `tests/test_dashboard_context.py` (9 тестов, мутационная проверка пройдена). Браузер: шок −30% меняет KPI (PSI +0.436 → −1.760, цена $225 → $266, урожай 20.5 → 16.7 млн т).
-- Поведенческое изменение: без данных уязвимости AI-сводка показывает 0 хозяйств вместо выдуманных «12 + …».
-- Презентационные материалы пользователь готовит самостоятельно; платформенный роудмап их не включает.
-
-## 8. Resume Script
-```bash
-python -m py_compile modules/space_segment.py modules/space_cache.py dashboard/space_segment_tab.py pipeline/gee_client.py dashboard/app.py scripts/build_real_2026.py tests/test_phase7_space_segment.py tests/test_phase7_offline_cache.py tests/test_real_2026_data.py tests/run_all_daryn_tests.py
+## 7. Resume Script
+```powershell
+cd D:\legion\Projects\EcoEconomicAnalyzer
+git switch feat/honest-core
 python tests/run_all_daryn_tests.py
-python -m streamlit run dashboard/app.py --server.address 127.0.0.1 --server.port 8501
+streamlit run dashboard/app.py
 ```
