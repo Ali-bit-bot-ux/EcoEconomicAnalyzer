@@ -27,13 +27,21 @@ class TestExecutiveAudit(unittest.TestCase):
             self.assertGreater(len(report_kk), 1500, f"Отчет для {reg_key} слишком короткий")
             
             # Проверка заголовков и институциональных блоков
-            self.assertIn("ҚАЗАҚСТАН РЕСПУБЛИКАСЫ АУЫЛ ШАРУАШЫЛЫҒЫ МИНИСТРЛІГІ", report_kk)
+            self.assertTrue(report_kk.startswith("# AgriCascade"))
+            self.assertNotIn("МИНИСТРЛІГІ", report_kk)
+            self.assertNotIn("ӘКІМДІГІ", report_kk)
+            self.assertIn("ресми құжат емес", report_kk)
             self.assertIn("ЖЕДЕЛ ТАЛДАМАЛЫҚ АНЫҚТАМА", report_kk)
             self.assertIn("1. Спутниктік және климаттық мониторинг", report_kk)
             self.assertIn("2. Аудандардың микроаймақтық осалдығы", report_kk)
             self.assertIn("3. Элеваторлық инфрақұрылым және логистика балансы", report_kk)
             self.assertIn("4. Баға берілу тізбегі және азық-түлік қауіпсіздігі", report_kk)
-            self.assertIn("5. Әкімдік пен Ауыл шаруашылығы министрлігі үшін ресми шешімдер", report_kk)
+            self.assertIn("5. Әкімдік пен Ауыл шаруашылығы министрлігі үшін ұсыныстар", report_kk)
+
+            # Ложные утверждения о сроке упреждения и глубине почвы не должны встречаться
+            self.assertNotIn("21–27", report_kk)
+            self.assertNotIn("0–100", report_kk)
+            self.assertIn("модельдік", report_kk)
 
             # Проверка ключевых терминов
             self.assertIn("PhenoShift Index", report_kk)
@@ -57,8 +65,16 @@ class TestExecutiveAudit(unittest.TestCase):
             self.assertIsInstance(report_ru, str)
             self.assertGreater(len(report_ru), 1500)
 
+            # Ложные утверждения о сроке упреждения и глубине почвы не должны встречаться
+            self.assertNotIn("21–27", report_ru)
+            self.assertNotIn("0–100", report_ru)
+            self.assertIn("модельные расчёты", report_ru)
+
             # Проверка институциональных блоков
-            self.assertIn("МИНИСТЕРСТВО СЕЛЬСКОГО ХОЗЯЙСТВА РЕСПУБЛИКИ КАЗАХСТАН", report_ru)
+            self.assertTrue(report_ru.startswith("# AgriCascade"))
+            self.assertNotIn("МИНИСТЕРСТВО", report_ru)
+            self.assertNotIn("АКИМАТ ", report_ru)
+            self.assertIn("не официальный документ", report_ru)
             self.assertIn("ОПЕРАТИВНАЯ АНАЛИТИЧЕСКАЯ ЗАПИСКА", report_ru)
             self.assertIn("1. Спутниковая космическая диагностика", report_ru)
             self.assertIn("2. Микрозональная уязвимость районов", report_ru)

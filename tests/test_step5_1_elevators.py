@@ -1,5 +1,6 @@
 import unittest
 import sys
+import tempfile
 from pathlib import Path
 
 # Add project root to path
@@ -72,20 +73,48 @@ class TestElevatorLogisticsClustering(unittest.TestCase):
         self.assertTrue(set(df_stressed["status_code"].unique()).issubset({"FULL", "OPTIMAL", "DEFICIT"}))
         self.assertTrue(set(df_stressed["color_hex"].unique()).issubset({"#34C759", "#FF9500", "#FF3B30"}))
 
-    def test_parquet_sync(self):
-        """Проверка экспорта и чтения датасета 207 ХПП."""
-        df = calculate_dynamic_silo_loads()
-        parquet_path = PROJECT_ROOT / "data" / "processed" / "silos_207.parquet"
-        
-        # Сохраняем датасет в parquet
-        df.to_parquet(parquet_path)
-        self.assertTrue(parquet_path.exists())
+    def test_data_status_split_generated_vs_unverified(self):
+        """147 точек сгенерированы циклом, 60 введены вручную и не сверены с реестром."""
+        df = get_elevators_df()
+        counts = df["data_status"].value_counts().to_dict()
+        self.assertEqual(len(df), 207)
+        self.assertEqual(counts.get("generated"), 147, "Сгенерированных точек должно быть 147")
+        self.assertEqual(counts.get("unverified"), 60, "Ручных (не сверенных) точек должно быть 60")
 
-        # Читаем обратно
-        df_read = pd.read_parquet(parquet_path)
+    def test_fill_status_is_model_for_all(self):
+        """Заполненность смоделирована для всех 207 ХПП."""
+        df = get_elevators_df()
+        self.assertTrue((df["fill_status"] == "model").all())
+
+    def test_dynamic_loads_keep_status_columns(self):
+        """Статусы данных сохраняются в расчете нагрузки, в том числе при фильтре по региону."""
+        for region in (None, "sko"):
+            df = calculate_dynamic_silo_loads(region_filter=region, shock_factor=0.2)
+            self.assertIn("data_status", df.columns)
+            self.assertIn("fill_status", df.columns)
+            self.assertTrue(set(df["data_status"]).issubset({"generated", "unverified"}))
+            self.assertTrue((df["fill_status"] == "model").all())
+
+        df_sko = calculate_dynamic_silo_loads(region_filter="sko")
+        self.assertEqual(int((df_sko["data_status"] == "unverified").sum()), 20)
+        self.assertEqual(int((df_sko["data_status"] == "generated").sum()), 32)
+
+    def test_parquet_sync(self):
+        """Проверка экспорта и чтения датасета 207 ХПП (во временной папке, без записи в data/)."""
+        df = calculate_dynamic_silo_loads()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            parquet_path = Path(tmp_dir) / "silos_207.parquet"
+
+            # Сохраняем датасет в parquet
+            df.to_parquet(parquet_path)
+            self.assertTrue(parquet_path.exists())
+
+            # Читаем обратно
+            df_read = pd.read_parquet(parquet_path)
         self.assertEqual(len(df_read), 207)
         self.assertIn("capacity_t", df_read.columns)
         self.assertIn("railway_access", df_read.columns)
+        self.assertIn("data_status", df_read.columns)
 
 
 if __name__ == "__main__":

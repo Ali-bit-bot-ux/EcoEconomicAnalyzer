@@ -24,6 +24,18 @@ def _build_router() -> GrainLogisticsRouter:
     return GrainLogisticsRouter()
 
 
+_DATA_STATUS_LABELS = {
+    "generated": {"ru": "модельная точка", "kk": "модельдік нүкте"},
+    "unverified": {"ru": "не сверено с реестром", "kk": "тізіліммен салыстырылмаған"},
+}
+
+
+def _data_status_label(row, lang) -> str:
+    """Короткая подпись статуса данных ХПП (модельная точка / не сверено)."""
+    labels = _DATA_STATUS_LABELS.get(str(row.get("data_status", "")), {})
+    return labels.get("kk" if lang == "kk" else "ru", "")
+
+
 def render_silogrid_tab(
     *,
     lang,
@@ -37,7 +49,7 @@ def render_silogrid_tab(
         st.markdown("## 🏗️ SiloSentry — Элеваторлық логистикалық арбитраж (207 ХПП)")
         st.markdown(
             "Қазақстанның астық белдеуіндегі **207 астық қабылдау кәсіпорнының** (ХПП) жүктелу мониторингі. "
-            "Нақты уақытта: толымдылық, дефицит аудандары, астық ағынын қайта бағыттау маршруттары (ҚТЖ / автожол) "
+            "Толымдылық, дефицит аудандары, астық ағынын қайта бағыттау маршруттары (ҚТЖ / автожол) "
             "және астық→ ұн→ нан бойынша баға берілу тізбегі."
         )
     else:
@@ -45,16 +57,8 @@ def render_silogrid_tab(
         st.markdown(
             "Мониторинг **207 хлебоприемных предприятий** (ХПП) четырёх зерновых областей. "
             "Загрузка, дефицитные районы, маршруты переброски зерна (КТЖ / автотранспорт) "
-            "и эконометрическая цепочка передачи цен зерно→мука→хлеб."
+            "и модельная цепочка передачи цен зерно→мука→хлеб."
         )
-
-    st.caption(
-        "ℹ️ 207 ХПП — реестр + модель загрузки. Capacity/fill/status не являются live-телеметрией; "
-        "OSM/Shadow-аналитика обновляется отдельным pipeline."
-        if lang != "kk" else
-        "ℹ️ 207 ХПП — тізілім + жүктелу моделі. Capacity/fill/status — live-телеметрия емес; "
-        "OSM/Shadow талдауы бөлек pipeline арқылы жаңартылады."
-    )
 
     # ─── Phase 5: Загрузка 207 ХПП с динамическим стрессом (Step 5.1) ────
     _silo_region_filter = selected_region_key if selected_region_key != "all" else None
@@ -62,6 +66,19 @@ def render_silogrid_tab(
         region_filter=_silo_region_filter,
         shock_factor=shock_factor if shock_ili_smai < 0 else 0.0,
         crop_sensitivity=crop_sensitivity,
+    )
+
+    # ─── Статус данных: сколько показанных ХПП — модельные точки ─────────
+    n_generated = int((df_207["data_status"] == "generated").sum())
+    n_unverified = int((df_207["data_status"] == "unverified").sum())
+    st.caption(
+        f"ℹ️ Көрсетілген {len(df_207)} ХПП-ның **{n_generated}** — симуляция үшін генерацияланған модельдік нүктелер; "
+        f"қалғаны **{n_unverified}** қолмен енгізілген және ресми тізіліммен салыстырылмаған. "
+        "Толымдылық деңгейі барлық ХПП үшін модельденген."
+        if lang == "kk" else
+        f"ℹ️ Из показанных ХПП ({len(df_207)}) **{n_generated}** — модельные точки, сгенерированные для симуляции; "
+        f"остальные **{n_unverified}** внесены вручную и не сверены с официальным реестром. "
+        "Уровень заполнения смоделирован для всех ХПП."
     )
 
     # ─── Метрики-карточки: сводка по 207 ХПП ─────────────────────────────
@@ -145,6 +162,7 @@ def render_silogrid_tab(
                 free_t = int(row.get("free_capacity_t", 0))
                 rail_icon = "🚂" if row.get("railway_access") else "🚛"
                 elev_type = str(row.get("type", ""))
+                status_lbl = _data_status_label(row, lang)
 
                 if lang == "kk":
                     popup_html = (
@@ -156,7 +174,8 @@ def render_silogrid_tab(
                         f"🌾 Сақталған: <b>{stored_t:,} т</b><br>"
                         f"🔓 Бос: <b>{free_t:,} т</b><br>"
                         f"📊 Толымдылық: <b style='color:{color}'>{fill_str}</b><br>"
-                        f"{rail_icon} {elev_type}"
+                        f"{rail_icon} {elev_type}<br>"
+                        f"🏷️ <i>{status_lbl}</i>"
                         f"</div>"
                     )
                 else:
@@ -169,7 +188,8 @@ def render_silogrid_tab(
                         f"🌾 Хранится: <b>{stored_t:,} т</b><br>"
                         f"🔓 Свободно: <b>{free_t:,} т</b><br>"
                         f"📊 Загрузка: <b style='color:{color}'>{fill_str}</b><br>"
-                        f"{rail_icon} {elev_type}"
+                        f"{rail_icon} {elev_type}<br>"
+                        f"🏷️ <i>{status_lbl}</i>"
                         f"</div>"
                     )
 
@@ -185,7 +205,7 @@ def render_silogrid_tab(
                     fill_opacity=0.80,
                     weight=1.5,
                     popup=folium.Popup(popup_html, max_width=260),
-                    tooltip=f"{row['name']} — {fill_str}",
+                    tooltip=f"{row['name']} — {fill_str} · {status_lbl}",
                 ).add_to(m_silos)
 
             st_folium(m_silos, height=430, returned_objects=[], use_container_width=True)
@@ -223,9 +243,9 @@ def render_silogrid_tab(
             st.markdown(f"**{status_lbl[:2]} {row['name']}** {rail_icon}")
             st.progress(min(1.0, max(0.0, fill_val / 100.0)))
             if lang == "kk":
-                st.caption(f"{fill_val:.0f}% толымды · {cap_t:,} т сыйымдылық · {free_t:,} т бос")
+                st.caption(f"{fill_val:.0f}% толымды · {cap_t:,} т сыйымдылық · {free_t:,} т бос · {_data_status_label(row, lang)}")
             else:
-                st.caption(f"{fill_val:.0f}% загружен · {cap_t:,} т вместимость · {free_t:,} т свободно")
+                st.caption(f"{fill_val:.0f}% загружен · {cap_t:,} т вместимость · {free_t:,} т свободно · {_data_status_label(row, lang)}")
 
     st.divider()
 
@@ -316,13 +336,13 @@ def render_silogrid_tab(
         if lang == "kk":
             st.markdown("#### 💸 Баға берілу тізбегі (Step 5.3)")
             st.markdown(
-                "**Granger Pass-Through** эластичтілік коэффициенттері негізінде: "
+                "Қолмен орнатылған эластичтілік коэффициенттері негізінде (деректерден бағаланбаған): "
                 "Өнімділіктің құлдырауы → Бидай → Ұн → Нан."
             )
         else:
             st.markdown("#### 💸 Цепочка передачи цен (Step 5.3)")
             st.markdown(
-                "На основе коэффициентов эластичности **Granger Pass-Through**: "
+                "На основе заданных вручную коэффициентов эластичности (не оценены из данных): "
                 "падение урожайности → пшеница → мука → хлеб."
             )
 
